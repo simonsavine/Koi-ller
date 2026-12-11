@@ -1,0 +1,144 @@
+package main;
+
+import javax.imageio.ImageIO;
+import javax.swing.JPanel;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.awt.Toolkit;
+import java.awt.image.BufferedImage;
+import java.net.URL;
+import java.io.IOException;
+import java.awt.Graphics2D;
+import java.awt.Color;
+import java.awt.RenderingHints;
+import java.util.ArrayList;
+import java.util.List;
+
+public class GamePanel extends JPanel{
+
+    Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+    final int WIDTH = screen.width;
+    final int HEIGHT = screen.height;
+    final int PLAYER_HEIGHT = 250; // on-screen height of the fish; width keeps the sprite's proportions
+    Image img = Toolkit.getDefaultToolkit().createImage(GamePanel.class.getResource("/resources/Background.png"));
+
+    Image currentFrame;
+    BufferedImage down, up, left, right;
+    double playerX = WIDTH / 2.0; // double so slow speeds don't round away; cast to int only when drawing
+    double playerY = HEIGHT - PLAYER_HEIGHT;
+
+    private final PlayerInputAndMovement input = new PlayerInputAndMovement(this);
+    private long lastFrameTime = System.nanoTime();
+
+    final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
+    final int PISTOL_HEALTH = 3;   // player shots needed to kill one
+    BufferedImage pistolDown, pistolUp, pistolLeft, pistolRight; // loaded once, shared by every pistol cop
+
+    final List<Enemy> enemies = new ArrayList<>();
+
+    final List<Bullet> bullets = new ArrayList<>();
+    Image bulletSprite; // pre-scaled to Bullet.HEIGHT once, so it stays smooth when drawn
+
+    public GamePanel() {
+        setPreferredSize(new Dimension(WIDTH, HEIGHT));
+        setDoubleBuffered(true);
+        getPlayerImage();
+        currentFrame = up;
+        getPistolImage();
+        // One pistol cop, centred at the top of the screen (x, y = its centre)
+        enemies.add(new Enemy(WIDTH / 2.0, 50 + PISTOL_HEIGHT / 2.0, PISTOL_HEIGHT, PISTOL_HEALTH,
+                              pistolDown, pistolUp, pistolLeft, pistolRight));
+        getBulletImage();
+
+        addKeyListener(input);
+        addMouseListener(input); // clicks/trackpad presses go to the same input object
+        setFocusable(true);
+
+        // Game loop: ~60 updates per second
+        new javax.swing.Timer(16, e -> {
+            long now = System.nanoTime();
+            double dt = Math.min((now - lastFrameTime) / 1e9, 0.05); 
+            lastFrameTime = now;
+            input.update(dt);
+            for (Bullet b : bullets) b.update(dt);
+            for (Enemy en : enemies) en.update(dt);
+            bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT));
+            repaint();
+        }).start();
+    }
+
+    /** On-screen width of the fish (keeps the sprite's proportions). */
+    int playerDrawWidth() {
+        if (currentFrame == null) return 0;
+        return currentFrame.getWidth(this) * PLAYER_HEIGHT / currentFrame.getHeight(this);
+    }
+
+    @Override 
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2d = (Graphics2D) g;
+        g2d.setColor(Color.BLACK);
+        g2d.fillRect(0, 0, getWidth(), getHeight());
+        g2d.drawImage(img, 0, 0, getWidth(), getHeight(), this);
+
+        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+            RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+
+        if(bulletSprite != null) {
+            for (Bullet b : bullets) b.draw(g2d, bulletSprite); // drawn under the fish so shots appear from its body
+        }
+
+        if(currentFrame != null) {
+            g2d.drawImage(currentFrame, (int) playerX, (int) playerY, playerDrawWidth(), PLAYER_HEIGHT, this);
+        }
+
+        for (Enemy en : enemies) en.draw(g2d);
+    }
+
+    /** Loads an image from the resources folder on the classpath, so it works from any folder or a .jar. */
+    private BufferedImage load(String name) throws IOException {
+        URL url = getClass().getResource("/resources/" + name);
+        if (url == null) throw new IOException("Missing image: /resources/" + name);
+        return ImageIO.read(url);
+    }
+
+    public void getPlayerImage() {
+
+            try {
+                down = load("BE PlayerDown.png");
+                up = load("BE PlayerUp.png");
+                left = load("BE PlayerLeft.png");
+                right = load("BE PlayerRight.png");
+            }catch(IOException e) {
+                e.printStackTrace();
+            }
+        }
+
+    public void getBulletImage() {
+        try {
+            BufferedImage raw = load("PlayerBullet.png");
+            int w = raw.getWidth() * Bullet.HEIGHT / raw.getHeight();
+            BufferedImage scaled = new BufferedImage(w, Bullet.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = scaled.createGraphics();
+            g.drawImage(raw.getScaledInstance(w, Bullet.HEIGHT, Image.SCALE_SMOOTH), 0, 0, null);
+            g.dispose();
+            bulletSprite = scaled;
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public void getPistolImage() {
+
+            try {
+                pistolDown = load("BE PistolDown.png");
+                pistolUp = load("BE PistolUp.png");
+                pistolLeft = load("BE PistolLeft.png");
+                pistolRight = load("BE PistolRight.png");
+            }catch(IOException e) {
+                e.printStackTrace();
+            }
+        }
+
+}

@@ -1,0 +1,58 @@
+package main;
+
+import java.awt.Graphics2D;
+import java.awt.Image;
+import java.awt.Rectangle;
+
+/** One enemy (e.g. the pistol cop): its position, health and sprites. */
+public class Enemy {
+
+    // Per-enemy state (not static: every enemy has its own)
+    double x, y;          // CENTRE of the enemy, like Bullet (makes aiming and collisions easier)
+    final int height;     // on-screen height in px; width keeps the sprite's proportions
+    int health;
+
+    // The four facing sprites, loaded ONCE by GamePanel and shared by every enemy of this kind
+    private final Image down, up, left, right;
+    Image currentFrame;   // which of the four is drawn right now
+
+    Enemy(double x, double y, int height, int health,
+          Image down, Image up, Image left, Image right) {
+        this.x = x;
+        this.y = y;
+        this.height = height;
+        this.health = health;
+        this.down = down;
+        this.up = up;
+        this.left = left;
+        this.right = right;
+        currentFrame = down; // start facing the player, who begins at the bottom
+    }
+
+    /** Called every frame. Empty for now: movement and shooting (the AI) go here later. */
+    void update(double dt) {
+    }
+
+    /** On-screen width, scaled from the sprite so it isn't stretched. */
+    int drawWidth() {
+        if (currentFrame == null) return 0;
+        return currentFrame.getWidth(null) * height / currentFrame.getHeight(null);
+    }
+
+    /** The rectangle the enemy covers on screen, for bullet collisions later. */
+    Rectangle getBounds() {
+        int w = drawWidth();
+        return new Rectangle((int) x - w / 2, (int) y - height / 2, w, height);
+    }
+
+    void takeDamage(int amount) { health -= amount; }
+
+    boolean isDead() { return health <= 0; }
+
+    /** Draw the sprite centred on (x, y). */
+    void draw(Graphics2D g) {
+        if (currentFrame == null) return;
+        int w = drawWidth();
+        g.drawImage(currentFrame, (int) x - w / 2, (int) y - height / 2, w, height, null);
+    }
+}
