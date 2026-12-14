@@ -87,6 +87,7 @@ With the backend running:
 ```bash
 scripts/test-api.sh     # registers a fresh user and checks every endpoint and error case
 scripts/seed-demo.sh    # adds 8 demo players with runs, then prints the leaderboard
+scripts/reset-demo.sh   # deletes the tester... accounts test-api.sh made, then re-seeds
 ```
 
 The demo players all use the password `demo-pass`.

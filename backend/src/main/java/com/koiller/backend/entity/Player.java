@@ -14,7 +14,7 @@ public class Player {
     private String username;
     @Column(nullable = false)
     private String passwordHash;
-    @Column(nullable = true)
+    @Column(unique = true)
     private String authToken;
     private int bestScore;
     private Instant createdAt;
