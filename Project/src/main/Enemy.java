@@ -1,6 +1,7 @@
 package main;
 
 import java.awt.Graphics2D;
+import java.util.concurrent.Future;
 import java.awt.Image;
 import java.awt.Rectangle;
 
@@ -11,6 +12,8 @@ public class Enemy {
     double x, y;          // CENTRE of the enemy, like Bullet (makes aiming and collisions easier)
     final int height;     // on-screen height in px; width keeps the sprite's proportions
     int health;
+    double vx, vy;
+    Future<Move> pending;
 
     // The four facing sprites, loaded ONCE by GamePanel and shared by every enemy of this kind
     private final Image down, up, left, right;
@@ -31,6 +34,18 @@ public class Enemy {
 
     /** Called every frame. Empty for now: movement and shooting (the AI) go here later. */
     void update(double dt) {
+        x += vx * dt;
+        y += vy * dt;
+    }
+
+    void applyMove( Move m) {
+        vx = m.vx();
+        vy = m.vy();
+
+        if (vx != 0 || vy != 0) { // standing still: keep the current facing
+            if (Math.abs(vx) > Math.abs(vy)) { currentFrame = vx > 0 ? right:left; }
+            else { currentFrame = vy > 0 ? down:up; }
+        }
     }
 
     /** On-screen width, scaled from the sprite so it isn't stretched. */

@@ -13,6 +13,9 @@ import java.awt.Graphics2D;
 import java.awt.Color;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.List;
 
 public class GamePanel extends JPanel{
@@ -36,6 +39,7 @@ public class GamePanel extends JPanel{
     BufferedImage pistolDown, pistolUp, pistolLeft, pistolRight; // loaded once, shared by every pistol cop
 
     final List<Enemy> enemies = new ArrayList<>();
+    final ExecutorService pool = Executors.newFixedThreadPool(2);
 
     final List<Bullet> bullets = new ArrayList<>();
     Image bulletSprite; // pre-scaled to Bullet.HEIGHT once, so it stays smooth when drawn
@@ -61,8 +65,23 @@ public class GamePanel extends JPanel{
             double dt = Math.min((now - lastFrameTime) / 1e9, 0.05); 
             lastFrameTime = now;
             input.update(dt);
+            double px = playerX + playerDrawWidth() / 2.0; // fish centre, after this frame's move
+            double py = playerY + PLAYER_HEIGHT / 2.0;
             for (Bullet b : bullets) b.update(dt);
-            for (Enemy en : enemies) en.update(dt);
+            for (Enemy en : enemies) {
+                en.update(dt);
+                if (en.pending == null) {
+                    Snapshot snap = new Snapshot(en.x, en.y, px, py);
+                    en.pending = pool.submit(() -> EnemyBrain.decide(snap));
+                } else if (en.pending.isDone()) {
+                    try { en.applyMove(en.pending.get());}
+                    catch (InterruptedException | ExecutionException ex) {
+                        ex.printStackTrace();
+                    }
+                    en.pending = null;
+                }
+            }
+
             bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT));
             repaint();
         }).start();
