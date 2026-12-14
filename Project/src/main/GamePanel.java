@@ -11,11 +11,13 @@ import java.net.URL;
 import java.io.IOException;
 import java.awt.Graphics2D;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.List;
 
 public class GamePanel extends JPanel{
@@ -35,6 +37,7 @@ public class GamePanel extends JPanel{
     private long lastFrameTime = System.nanoTime();
 
     final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
+    final int ENEMY_COUNT = 6; // How many enemies will appear on screen
     final int PISTOL_HEALTH = 3;   // player shots needed to kill one
     BufferedImage pistolDown, pistolUp, pistolLeft, pistolRight; // loaded once, shared by every pistol cop
 
@@ -51,8 +54,16 @@ public class GamePanel extends JPanel{
         currentFrame = up;
         getPistolImage();
         // One pistol cop, centred at the top of the screen (x, y = its centre)
-        enemies.add(new Enemy(WIDTH / 2.0, 50 + PISTOL_HEIGHT / 2.0, PISTOL_HEIGHT, PISTOL_HEALTH,
+        for (int i = 1; i <= ENEMY_COUNT; i++) {
+            double slice = WIDTH / (ENEMY_COUNT + 1.0);
+
+            enemies.add(new Enemy(
+                i * slice, 50 + PISTOL_HEIGHT / 2.0, PISTOL_HEIGHT, PISTOL_HEALTH,
                               pistolDown, pistolUp, pistolLeft, pistolRight));
+            
+            
+        }
+        
         getBulletImage();
 
         addKeyListener(input);
@@ -113,6 +124,12 @@ public class GamePanel extends JPanel{
         }
 
         for (Enemy en : enemies) en.draw(g2d);
+
+        // Thread counter: shows that 2 pool threads serve every enemy, however many there are
+        int threads = ((ThreadPoolExecutor) pool).getPoolSize();
+        g2d.setColor(Color.WHITE);
+        g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
+        g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 50);
     }
 
     /** Loads an image from the resources folder on the classpath, so it works from any folder or a .jar. */

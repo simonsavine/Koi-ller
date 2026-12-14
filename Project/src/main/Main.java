@@ -13,6 +13,13 @@ public class Main {
         window.setUndecorated(true);
 
         GamePanel gamePanel = new GamePanel();
+        // At exit (Cmd+Q, window closed, System.exit), stop the enemy thread pool
+        Thread t = new Thread(() -> {
+            gamePanel.pool.shutdownNow();
+            System.out.println("pool shut down");
+        });
+
+        Runtime.getRuntime().addShutdownHook(t);
         window.add(gamePanel);
         window.setResizable(true);
 
@@ -22,8 +29,5 @@ public class Main {
 
         gamePanel.requestFocusInWindow();
 
-
-        // Blitting enemies (later, need to deal with the enemy AI first)
-
-    }
+    } 
 }
