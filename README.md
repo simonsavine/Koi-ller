@@ -1,0 +1,94 @@
+# Koi-ller
+
+A top-down Java Swing shooter: you play a koi fish fighting off cops. Runs are saved to a
+Spring Boot + PostgreSQL backend, which handles player accounts and an online leaderboard.
+
+Java final project, CS6103.
+
+## Repository layout
+
+```
+Project/            the game (Java Swing)
+  src/main/         game source: Main, GamePanel, PlayerInputAndMovement, Enemy, Bullet
+  src/resources/    sprites and backgrounds, loaded from the classpath
+backend/            the server (Spring Boot 4.2, Java 25, PostgreSQL)
+  src/main/java/com/koiller/backend/
+    entity/         JPA entities: Player, Run
+    repository/     Spring Data repositories, including the top-10 query
+    service/        business logic: accounts, saving runs
+    controller/     REST endpoints
+    dto/            request and response records
+    config/         BCrypt password encoder
+    exception/      turns errors into JSON responses
+scripts/            test-api.sh (end-to-end API check), seed-demo.sh (demo data)
+```
+
+## Requirements
+
+- Java 25 (JDK)
+- PostgreSQL running locally on port 5432
+- curl and jq, for the scripts only
+
+Maven is not needed: the backend ships with the Maven wrapper (`./mvnw`).
+
+## Running it
+
+### 1. Database (once)
+
+```bash
+createdb koiller
+```
+
+The backend connects to `jdbc:postgresql://localhost:5432/koiller` as the current OS user
+(see `backend/src/main/resources/application.properties`; change the username there if
+yours differs). Tables are created automatically on first start.
+
+### 2. Backend
+
+```bash
+cd backend
+./mvnw spring-boot:run
+```
+
+It listens on http://localhost:8081.
+
+### 3. Game
+
+From the repository root:
+
+```bash
+javac -d out Project/src/main/*.java
+java -cp out:Project/src main.Main
+```
+
+`Project/src` is on the classpath so the game can load its images from `/resources/`.
+
+## API
+
+All bodies are JSON. Errors come back as JSON too, with a `status`, a `detail` message and,
+for invalid input, an `errors` map naming each bad field.
+
+| Method | Path | Auth | Body | Success |
+| --- | --- | --- | --- | --- |
+| POST | `/api/auth/register` | none | `{"username", "password"}` | 201, `{"token", "username"}` |
+| POST | `/api/auth/login` | none | `{"username", "password"}` | 200, `{"token", "username"}` |
+| POST | `/api/runs` | `X-Auth-Token` header | `{"score", "waveReached", "durationSeconds"}` | 201 |
+| GET | `/api/leaderboard` | none | | 200, top 10 `[{"username", "bestScore"}]` |
+
+Rules: usernames are 3 to 20 characters and unique (409 if taken); passwords are at least
+6 characters and stored only as BCrypt hashes; a wrong username or password gives the same
+401; run numbers cannot be negative (400). Saving a run and updating the player's best
+score happen in one transaction.
+
+## Testing
+
+With the backend running:
+
+```bash
+scripts/test-api.sh     # registers a fresh user and checks every endpoint and error case
+scripts/seed-demo.sh    # adds 8 demo players with runs, then prints the leaderboard
+```
+
+The demo players all use the password `demo-pass`.
+
+Backend unit tests (need PostgreSQL running): `cd backend && ./mvnw test`.
