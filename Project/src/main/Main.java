@@ -7,7 +7,11 @@ import javax.swing.JFrame;
 
 public class Main {
     public static void main(String[] Args) {
-        
+
+        // Log in first: the run's clock and the cops start as soon as GamePanel is created
+        ApiClient api = new ApiClient();
+        if (!LoginDialog.show(api)) { return; }
+
         JFrame window = new JFrame("Koi-ller");
         window.setDefaultCloseOperation((JFrame.EXIT_ON_CLOSE));
         window.setUndecorated(true);
