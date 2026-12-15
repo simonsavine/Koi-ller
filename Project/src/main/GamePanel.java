@@ -113,7 +113,7 @@ public class GamePanel extends JPanel{
 
             if (enemies.isEmpty()) { waves += 1; spawnWave(); }
             for (Enemy enemy: enemies) {
-                if (enemy.getBounds().intersects(playerBounds()) ) {
+                if (enemy.bodyBounds().intersects(playerBounds())) {
                     endRun();
                     break;
                 }
@@ -129,9 +129,11 @@ public class GamePanel extends JPanel{
         return currentFrame.getWidth(this) * PLAYER_HEIGHT / currentFrame.getHeight(this);
     }
 
+    /** The fish's body: a square in the middle of the sprite, without the gun, tail and empty corners. */
     Rectangle playerBounds() {
-        int w = playerDrawWidth();
-        return new Rectangle((int) playerX, (int) playerY, w, PLAYER_HEIGHT);
+        int size = PLAYER_HEIGHT * 2 / 5; // the fish is 100 px wide in its 250 px sprite
+        return new Rectangle((int) playerX + (playerDrawWidth() - size) / 2,
+                             (int) playerY + (PLAYER_HEIGHT - size) / 2, size, size);
     }
 
     /** Adds one wave of pistol cops, evenly spaced, just above the screen so they walk in. */
@@ -158,7 +160,7 @@ public class GamePanel extends JPanel{
                 System.out.println("run saved: " + api.submitRun(finalScore, finalWave, seconds));
                 leaderboard.load(api); // after saving, so this run is included
             } catch (Exception e) {
-                System.out.println("Run not saved: " + e.getMessage());
+                System.out.println("Run not saved: " + e);
                 leaderboard.showUnavailable();
             }
             repaint(); // the game loop stops repainting once the game is over

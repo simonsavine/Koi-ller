@@ -32,7 +32,7 @@ public class Enemy {
         currentFrame = down; // start facing the player, who begins at the bottom
     }
 
-    /** Called every frame. Empty for now: movement and shooting (the AI) go here later. */
+    /** Called every frame: position changes by velocity * time passed. */
     void update(double dt) {
         x += vx * dt;
         y += vy * dt;
@@ -54,10 +54,16 @@ public class Enemy {
         return currentFrame.getWidth(null) * height / currentFrame.getHeight(null);
     }
 
-    /** The rectangle the enemy covers on screen, for bullet collisions later. */
+    /** The whole sprite, for bullet hits (generous, so aiming feels good). */
     Rectangle getBounds() {
         int w = drawWidth();
         return new Rectangle((int) x - w / 2, (int) y - height / 2, w, height);
+    }
+
+    /** Just the body in the middle of the sprite, for touching the fish (fair, so near misses survive). */
+    Rectangle bodyBounds() {
+        int size = height * 14 / 25; // the cop is about 140 px wide in its 250 px sprite
+        return new Rectangle((int) x - size / 2, (int) y - size / 2, size, size);
     }
 
     void takeDamage(int amount) { health -= amount; }
