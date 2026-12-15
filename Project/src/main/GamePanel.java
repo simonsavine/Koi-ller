@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.List;
+import java.awt.Rectangle;
 
 public class GamePanel extends JPanel{
 
@@ -39,6 +40,8 @@ public class GamePanel extends JPanel{
     final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
     final int ENEMY_COUNT = 6; // How many enemies will appear on screen
     int score = 0;
+    boolean game_over = false;
+    long run_start = System.nanoTime();
     final int score_addition = 100; // points per kill
     final int PISTOL_HEALTH = 3;   // player shots needed to kill one
     BufferedImage pistolDown, pistolUp, pistolLeft, pistolRight; // loaded once, shared by every pistol cop
@@ -50,6 +53,7 @@ public class GamePanel extends JPanel{
     Image bulletSprite; // pre-scaled to Bullet.HEIGHT once, so it stays smooth when drawn
 
     public GamePanel() {
+
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setDoubleBuffered(true);
         getPlayerImage();
@@ -77,6 +81,7 @@ public class GamePanel extends JPanel{
             long now = System.nanoTime();
             double dt = Math.min((now - lastFrameTime) / 1e9, 0.05); 
             lastFrameTime = now;
+            if (game_over) { return; }
             input.update(dt);
             double px = playerX + playerDrawWidth() / 2.0; // fish centre, after this frame's move
             double py = playerY + PLAYER_HEIGHT / 2.0;
@@ -106,9 +111,17 @@ public class GamePanel extends JPanel{
                         break;
                     }
                 }
-            }
+            }   
+
             bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT)|| b.used);
             enemies.removeIf(enemy -> enemy.isDead());
+            for (Enemy enemy: enemies) {
+                if (enemy.getBounds().intersects(playerBounds()) ) {
+                    endRun();
+                    break;
+                }
+
+            }
             repaint();
         }).start();
     }
@@ -118,6 +131,13 @@ public class GamePanel extends JPanel{
         if (currentFrame == null) return 0;
         return currentFrame.getWidth(this) * PLAYER_HEIGHT / currentFrame.getHeight(this);
     }
+
+    Rectangle playerBounds() {
+        int w = playerDrawWidth();
+        return new Rectangle((int) playerX, (int) playerY, w, PLAYER_HEIGHT);
+    }
+
+    void endRun() { game_over = true; }
 
     @Override 
     protected void paintComponent(Graphics g) {
@@ -146,6 +166,17 @@ public class GamePanel extends JPanel{
         g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
         g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 50);
         g2d.drawString("score: " + score, 30, 90);
+        
+        if (game_over) {
+            g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 72));
+            String title = "GAME OVER";
+            String result = "SCORE: " + score;
+            // drawString can't break lines, so each line is drawn (and centred) on its own
+            int titleWidth = g2d.getFontMetrics().stringWidth(title);
+            int resultWidth = g2d.getFontMetrics().stringWidth(result);
+            g2d.drawString(title, (WIDTH - titleWidth) / 2, HEIGHT / 2 - 20);
+            g2d.drawString(result, (WIDTH - resultWidth) / 2, HEIGHT / 2 + 70);
+        }
     }
 
     /** Loads an image from the resources folder on the classpath, so it works from any folder or a .jar. */
