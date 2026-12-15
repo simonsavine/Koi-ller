@@ -40,6 +40,7 @@ public class PlayerInputAndMovement extends KeyAdapter implements MouseListener{
 
     private void setKey(int code, boolean pressed) {
         if (code == KeyEvent.VK_ESCAPE) System.exit(0);
+        if (code == KeyEvent.VK_SPACE) fire = pressed;
         if (code == KeyEvent.VK_LEFT  || code == KeyEvent.VK_A) left  = pressed;
         if (code == KeyEvent.VK_RIGHT || code == KeyEvent.VK_D) right = pressed;
         if (code == KeyEvent.VK_UP    || code == KeyEvent.VK_W) up    = pressed;
