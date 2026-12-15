@@ -40,6 +40,7 @@ public class GamePanel extends JPanel{
     final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
     final int ENEMY_COUNT = 6; // How many enemies will appear on screen
     int score = 0;
+    int waves = 1;
     final ApiClient api;
     final Leaderboard leaderboard = new Leaderboard();
     boolean game_over = false;
@@ -63,17 +64,7 @@ public class GamePanel extends JPanel{
         getPlayerImage();
         currentFrame = up;
         getPistolImage();
-        // One pistol cop, centred at the top of the screen (x, y = its centre)
-        for (int i = 1; i <= ENEMY_COUNT; i++) {
-            double slice = WIDTH / (ENEMY_COUNT + 1.0);
-
-            enemies.add(new Enemy(
-                i * slice, 50 + PISTOL_HEIGHT / 2.0, PISTOL_HEIGHT, PISTOL_HEALTH,
-                              pistolDown, pistolUp, pistolLeft, pistolRight));
-            
-            
-        }
-        
+        spawnWave();
         getBulletImage();
 
         addKeyListener(input);
@@ -119,6 +110,8 @@ public class GamePanel extends JPanel{
 
             bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT)|| b.used);
             enemies.removeIf(enemy -> enemy.isDead());
+
+            if (enemies.isEmpty()) { waves += 1; spawnWave(); }
             for (Enemy enemy: enemies) {
                 if (enemy.getBounds().intersects(playerBounds()) ) {
                     endRun();
@@ -132,7 +125,7 @@ public class GamePanel extends JPanel{
 
     /** On-screen width of the fish (keeps the sprite's proportions). */
     int playerDrawWidth() {
-        if (currentFrame == null) return 0;
+        if (currentFrame == null) return 0; 
         return currentFrame.getWidth(this) * PLAYER_HEIGHT / currentFrame.getHeight(this);
     }
 
@@ -141,15 +134,28 @@ public class GamePanel extends JPanel{
         return new Rectangle((int) playerX, (int) playerY, w, PLAYER_HEIGHT);
     }
 
+    /** Adds one wave of pistol cops, evenly spaced, just above the screen so they walk in. */
+    void spawnWave() {
+        int count = ENEMY_COUNT + waves - 1; // wave 1 has ENEMY_COUNT cops, then one more each wave
+
+        for (int i = 1; i <= count; i++) {
+            double slice = WIDTH / (count + 1.0);
+            enemies.add(new Enemy(
+                i * slice, -PISTOL_HEIGHT / 2.0, PISTOL_HEIGHT, PISTOL_HEALTH,
+                              pistolDown, pistolUp, pistolLeft, pistolRight));
+        }
+    }
+
     void endRun() {
         game_over = true;
         int seconds = (int) ((System.nanoTime() - run_start) / 1_000_000_000);
         int finalScore = score;
+        int finalWave = waves;
 
         // On the pool, so waiting for the server doesn't freeze the window
         pool.submit(() -> {
             try {
-                System.out.println("run saved: " + api.submitRun(finalScore, 1, seconds));
+                System.out.println("run saved: " + api.submitRun(finalScore, finalWave, seconds));
                 leaderboard.load(api); // after saving, so this run is included
             } catch (Exception e) {
                 System.out.println("Run not saved: " + e.getMessage());
@@ -185,7 +191,7 @@ public class GamePanel extends JPanel{
         g2d.setColor(Color.WHITE);
         g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
         g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 50);
-        g2d.drawString("score: " + score, 30, 90);
+        g2d.drawString("score: " + score + "   wave: " + waves, 30, 90);
         
         if (game_over) {
             g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 72));
