@@ -16,7 +16,7 @@ public class Main {
         window.setDefaultCloseOperation((JFrame.EXIT_ON_CLOSE));
         window.setUndecorated(true);
 
-        GamePanel gamePanel = new GamePanel();
+        GamePanel gamePanel = new GamePanel(api);
         // At exit (Cmd+Q, window closed, System.exit), stop the enemy thread pool
         Thread t = new Thread(() -> {
             gamePanel.pool.shutdownNow();

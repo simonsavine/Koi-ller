@@ -40,6 +40,8 @@ public class GamePanel extends JPanel{
     final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
     final int ENEMY_COUNT = 6; // How many enemies will appear on screen
     int score = 0;
+    final ApiClient api;
+    final Leaderboard leaderboard = new Leaderboard();
     boolean game_over = false;
     long run_start = System.nanoTime();
     final int score_addition = 100; // points per kill
@@ -52,7 +54,9 @@ public class GamePanel extends JPanel{
     final List<Bullet> bullets = new ArrayList<>();
     Image bulletSprite; // pre-scaled to Bullet.HEIGHT once, so it stays smooth when drawn
 
-    public GamePanel() {
+    public GamePanel(ApiClient api) {
+
+        this.api = api;
 
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setDoubleBuffered(true);
@@ -137,7 +141,23 @@ public class GamePanel extends JPanel{
         return new Rectangle((int) playerX, (int) playerY, w, PLAYER_HEIGHT);
     }
 
-    void endRun() { game_over = true; }
+    void endRun() {
+        game_over = true;
+        int seconds = (int) ((System.nanoTime() - run_start) / 1_000_000_000);
+        int finalScore = score;
+
+        // On the pool, so waiting for the server doesn't freeze the window
+        pool.submit(() -> {
+            try {
+                System.out.println("run saved: " + api.submitRun(finalScore, 1, seconds));
+                leaderboard.load(api); // after saving, so this run is included
+            } catch (Exception e) {
+                System.out.println("Run not saved: " + e.getMessage());
+                leaderboard.showUnavailable();
+            }
+            repaint(); // the game loop stops repainting once the game is over
+        });
+    }
 
     @Override 
     protected void paintComponent(Graphics g) {
@@ -174,8 +194,9 @@ public class GamePanel extends JPanel{
             // drawString can't break lines, so each line is drawn (and centred) on its own
             int titleWidth = g2d.getFontMetrics().stringWidth(title);
             int resultWidth = g2d.getFontMetrics().stringWidth(result);
-            g2d.drawString(title, (WIDTH - titleWidth) / 2, HEIGHT / 2 - 20);
-            g2d.drawString(result, (WIDTH - resultWidth) / 2, HEIGHT / 2 + 70);
+            g2d.drawString(title, (WIDTH - titleWidth) / 2, HEIGHT / 4 - 20);
+            g2d.drawString(result, (WIDTH - resultWidth) / 2, HEIGHT / 4 + 70);
+            leaderboard.draw(g2d, WIDTH / 2, HEIGHT / 4 + 110);
         }
     }
 

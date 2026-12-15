@@ -22,6 +22,14 @@ public class ApiClient {
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Asks the server for something without sending any data. */
+    HttpResponse<String> get(String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + path))
+                .timeout(Duration.ofSeconds(5))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     /** Logs in and keeps the token. Returns false if the username or password is wrong. */
     boolean login(String username, String password) throws IOException, InterruptedException {
         String json = "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}";
