@@ -3,6 +3,7 @@ package main;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.geom.AffineTransform;
+import java.awt.Rectangle;
 
 /** One shot: flies in a straight line, at a fixed speed, in the direction it was fired. */
 public class Bullet {
@@ -15,6 +16,7 @@ public class Bullet {
 
     // Per-bullet state: NOT static, so every bullet has its own position and velocity
     private double x, y;         // centre of the bullet
+    boolean used; // becomes true upon enemy hit
     private final double vx, vy; // velocity (px/s); never changes after firing
 
     /**
@@ -40,6 +42,11 @@ public class Bullet {
     boolean offScreen(int width, int height) {
         int margin = 100;
         return x < -margin || y < -margin || x > width + margin || y > height + margin;
+    }
+
+    /** The square the bullet covers on screen, for hitting enemies. */
+    Rectangle getBounds() {
+        return new Rectangle((int) x - HEIGHT / 2, (int) y - HEIGHT / 2, HEIGHT, HEIGHT);
     }
 
     /** Draw the sprite centred on (x, y), rotated to face the way it flies. */

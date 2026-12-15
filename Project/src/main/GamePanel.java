@@ -92,8 +92,19 @@ public class GamePanel extends JPanel{
                     en.pending = null;
                 }
             }
-
-            bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT));
+            // Bullet hits: check every bullet against every enemy
+            for (Bullet b : bullets) {
+                if (b.used) continue; // already hit something: move to the next bullet
+                for (Enemy enemy : enemies) {
+                    if (b.getBounds().intersects(enemy.getBounds())) {
+                        enemy.takeDamage(1);
+                       b.used = true;
+                       break;
+                    }
+                }
+            }
+            bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT)|| b.used);
+            enemies.removeIf(enemy -> enemy.isDead());
             repaint();
         }).start();
     }
