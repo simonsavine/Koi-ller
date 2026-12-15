@@ -38,6 +38,8 @@ public class GamePanel extends JPanel{
 
     final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
     final int ENEMY_COUNT = 6; // How many enemies will appear on screen
+    int score = 0;
+    final int score_addition = 100; // points per kill
     final int PISTOL_HEALTH = 3;   // player shots needed to kill one
     BufferedImage pistolDown, pistolUp, pistolLeft, pistolRight; // loaded once, shared by every pistol cop
 
@@ -96,10 +98,12 @@ public class GamePanel extends JPanel{
             for (Bullet b : bullets) {
                 if (b.used) continue; // already hit something: move to the next bullet
                 for (Enemy enemy : enemies) {
+                    if (enemy.isDead()) { continue; }
                     if (b.getBounds().intersects(enemy.getBounds())) {
                         enemy.takeDamage(1);
-                       b.used = true;
-                       break;
+                        if (enemy.isDead()) { score += score_addition; }
+                        b.used = true;
+                        break;
                     }
                 }
             }
@@ -141,6 +145,7 @@ public class GamePanel extends JPanel{
         g2d.setColor(Color.WHITE);
         g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
         g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 50);
+        g2d.drawString("score: " + score, 30, 90);
     }
 
     /** Loads an image from the resources folder on the classpath, so it works from any folder or a .jar. */
