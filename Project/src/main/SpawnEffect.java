@@ -63,7 +63,7 @@ public class SpawnEffect {
                 new float[] {0, 0.97f, 1}, new Color[] {light, light, dark}));
         g.fillRect(0, 0, screenWidth, screenHeight);
 
-        // Black bars slide in, as in a film, with his name in the top one
+        // Black bars slide in, as in a film, with his name in the bottom one
         g.setComposite(old);
         int bar = (int) (BAR_HEIGHT * Math.min(open, fade));
         g.setColor(Color.BLACK);
@@ -74,7 +74,7 @@ public class SpawnEffect {
         g.setColor(new Color(255, 140, 130)); // salmon pink
         g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 84));
         String name = "THE SALMON";
-        g.drawString(name, (screenWidth - g.getFontMetrics().stringWidth(name)) / 2, 88);
+        g.drawString(name, (screenWidth - g.getFontMetrics().stringWidth(name)) / 2, screenHeight - 32);
         g.setComposite(old);
 
         double arrive = ramp(progress, 0.2, 0.45);

@@ -146,6 +146,8 @@ public class GamePanel extends JPanel{
 
     /** Moves the whole game forward by dt seconds. */
     void update(double dt) {
+        if (bossEntering()) { enemies.get(0).update(dt); return; } // everything else stands still
+
         input.update(dt);
         double px = playerX + playerDrawWidth() / 2.0; // fish centre, after this frame's move
         double py = playerY + PLAYER_HEIGHT / 2.0;
@@ -202,6 +204,11 @@ public class GamePanel extends JPanel{
         else if (enemies.isEmpty() && toSpawn.isEmpty()) { waves += 1; startWave(); }
     }
 
+    /** True while the Salmon makes his entrance. He comes first in his wave, so he is the only enemy then. */
+    boolean bossEntering() {
+        return !enemies.isEmpty() && enemies.get(0).type == EnemyType.SALMON && !enemies.get(0).hasSpawned();
+    }
+
     /** Takes hearts from the fish, unless it was hit a moment ago. */
     void hurtPlayer(int hearts) {
         if (safeFor > 0) { return; }
@@ -239,7 +246,7 @@ public class GamePanel extends JPanel{
         spawnCooldown -= dt;
         if (toSpawn.isEmpty() || spawnCooldown > 0) { return; }
         EnemyType type = toSpawn.remove();
-        spawnCooldown = Math.max(SPAWN_GAP, type.spawnTime); // the Salmon's entrance finishes before its escort comes
+        spawnCooldown = SPAWN_GAP;
 
         // Keeps the whole sprite on the screen, and the Salmon clear of the black film bars
         int margin = (int) (type.height * (type == EnemyType.SALMON ? 0.85 : 0.5));
@@ -313,15 +320,10 @@ public class GamePanel extends JPanel{
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
             RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
-        // Entrances go first, so the Salmon's film bars never hide the fish
-        for (Enemy en : enemies) {
-            if (!en.hasSpawned()) { spawnEffect.draw(g2d, en, WIDTH, HEIGHT); }
-        }
-
         for (Bullet b : bullets) b.draw(g2d, bulletSprites.get(b.type)); // drawn under the fish so shots appear from its body
 
         // After a hit the fish blinks: it is skipped for half of every fifth of a second
-        boolean hidden = safeFor > 0 && !game_over && safeFor % 0.2 < 0.1;
+        boolean hidden = safeFor > 0 && !game_over && !bossEntering() && safeFor % 0.2 < 0.1;
         if(currentFrame != null && !hidden) {
             g2d.drawImage(currentFrame, (int) playerX, (int) playerY, playerDrawWidth(), PLAYER_HEIGHT, this);
         }
@@ -334,6 +336,11 @@ public class GamePanel extends JPanel{
             if (en.type == EnemyType.SALMON && en.hasSpawned()) { drawHealthBar(g2d, en); }
         }
         for (Bullet b : enemyBullets) b.draw(g2d, bulletSprites.get(b.type));
+
+        // Entrances go on top, so the Salmon's spotlight and film bars cover the frozen game
+        for (Enemy en : enemies) {
+            if (!en.hasSpawned()) { spawnEffect.draw(g2d, en, WIDTH, HEIGHT); }
+        }
 
         // Hearts: full ones first, then the ones already lost
         for (int i = 0; i < MAX_HEALTH; i++) {
