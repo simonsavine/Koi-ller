@@ -16,7 +16,9 @@ public class Main {
         window.setDefaultCloseOperation((JFrame.EXIT_ON_CLOSE));
         window.setUndecorated(true);
 
-        GamePanel gamePanel = new GamePanel(api);
+        // Optional: start at a later wave, e.g. "java ... main.Main 5" goes straight to the Salmon
+        int firstWave = Args.length > 0 ? Integer.parseInt(Args[0]) : 1;
+        GamePanel gamePanel = new GamePanel(api, firstWave);
         // At exit (Cmd+Q, window closed, System.exit), stop the enemy thread pool
         Thread t = new Thread(() -> {
             gamePanel.pool.shutdownNow();

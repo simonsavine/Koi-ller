@@ -8,34 +8,35 @@ import java.awt.Rectangle;
 /** One shot: flies in a straight line, at a fixed speed, in the direction it was fired. */
 public class Bullet {
 
-    // Speeds in pixels per SECOND (same units as the player's MAX_SPEED = 400)
-    static final double PLAYER_BULLET_SPEED = 900; // faster than the fish, so shots outrun you
-    static final double ENEMY_BULLET_SPEED = 600;  // slower than player shots, so the game stays fair
+    private static final double SPIN = 9; // radians per second, for the bullets that spin
 
-    static final int HEIGHT = 32; // on-screen height in px; GamePanel scales the sprite to this
+    final BulletType type;
 
     // Per-bullet state: NOT static, so every bullet has its own position and velocity
     private double x, y;         // centre of the bullet
-    boolean used; // becomes true upon enemy hit
+    private double age;          // seconds since it was fired
+    boolean used; // becomes true upon hit
     private final double vx, vy; // velocity (px/s); never changes after firing
 
     /**
      * @param x, y        where the bullet starts (centre)
      * @param dirX, dirY  direction to fly, length 1 (e.g. 0,-1 = straight up)
-     * @param speed       PLAYER_BULLET_SPEED or ENEMY_BULLET_SPEED
+     * @param type        which bullet: sets its image, speed and damage
      */
-    Bullet(double x, double y, double dirX, double dirY, double speed) {
+    Bullet(double x, double y, double dirX, double dirY, BulletType type) {
         this.x = x;
         this.y = y;
+        this.type = type;
         // velocity = direction * speed
-        vx = dirX * speed;
-        vy = dirY * speed;
+        vx = dirX * type.speed;
+        vy = dirY * type.speed;
     }
 
     /** Called every frame: position changes by velocity * time passed. */
     void update(double dt) {
         x += vx * dt;
         y += vy * dt;
+        age += dt;
     }
 
     /** True once the bullet is well past the screen edge, so GamePanel can delete it. */
@@ -44,17 +45,21 @@ public class Bullet {
         return x < -margin || y < -margin || x > width + margin || y > height + margin;
     }
 
-    /** The square the bullet covers on screen, for hitting enemies. */
+    /** The square in the middle of the bullet that counts as a hit. */
     Rectangle getBounds() {
-        return new Rectangle((int) x - HEIGHT / 2, (int) y - HEIGHT / 2, HEIGHT, HEIGHT);
+        int size = type.hitSize;
+        return new Rectangle((int) x - size / 2, (int) y - size / 2, size, size);
     }
 
-    /** Draw the sprite centred on (x, y), rotated to face the way it flies. */
+    /** Draw the sprite centred on (x, y), rotated to face the way it flies (or spinning). */
     void draw(Graphics2D g, Image sprite) {
+        int h = type.height;
+        int w = sprite.getWidth(null) * h / sprite.getHeight(null);
         AffineTransform old = g.getTransform(); // remember the canvas state
         g.translate(x, y);                      // move the origin to the bullet's centre
-        g.rotate(Math.atan2(vy, vx));           // angle of travel (sprite art points right)
-        g.drawImage(sprite, -sprite.getWidth(null) / 2, -sprite.getHeight(null) / 2, null);
+        g.rotate(type.spins ? age * SPIN : Math.atan2(vy, vx)); // angle of travel (sprite art points right)
+        if (vx < 0 && !type.spins) { g.scale(1, -1); }          // flying left: flip it, or it would be upside down
+        g.drawImage(sprite, -w / 2, -h / 2, w, h, null);
         g.setTransform(old);                    // undo, so nothing else is drawn rotated
     }
 }

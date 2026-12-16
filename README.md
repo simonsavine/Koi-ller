@@ -1,6 +1,8 @@
 # Koi-ller
 
-A top-down Java Swing shooter: you play a koi fish fighting off cops. Runs are saved to a
+A top-down Java Swing shooter: you play a koi fish fighting off cops. Pistol and shotgun cops
+appear through whirlpools, and every fifth wave the Salmon enters under a spotlight, like in a western. The fish
+has five hearts: a cop's bullet or touch takes one, the Salmon's bullets take two. Runs are saved to a
 Spring Boot + PostgreSQL backend, which handles player accounts and an online leaderboard.
 
 Java final project, CS6103.
@@ -9,8 +11,9 @@ Java final project, CS6103.
 
 ```
 Project/            the game (Java Swing)
-  src/main/         game source: Main, GamePanel, PlayerInputAndMovement, Enemy, Bullet
-  src/resources/    sprites and backgrounds, loaded from the classpath
+  src/main/         game source: Main, GamePanel, PlayerInputAndMovement, Enemy, Bullet,
+                    EnemyType and BulletType (all the tuning numbers), SpawnEffect, Music
+  src/resources/    sprites, backgrounds and music, loaded from the classpath
 backend/            the server (Spring Boot 4.2, Java 25, PostgreSQL)
   src/main/java/com/koiller/backend/
     entity/         JPA entities: Player, Run
@@ -61,7 +64,13 @@ javac -d out Project/src/main/*.java
 java -cp out:Project/src main.Main
 ```
 
-`Project/src` is on the classpath so the game can load its images from `/resources/`.
+`Project/src` is on the classpath so the game can load its images and music from `/resources/`.
+
+To start at a later wave, add its number: `java -cp out:Project/src main.Main 5` goes straight to
+the Salmon.
+
+Controls: arrows or WASD to move, hold Space or the mouse button to shoot, M to turn the music
+off and on, P to save a screenshot to the Desktop, Esc to quit. After a game over, click Play again or press Enter.
 
 ## API
 

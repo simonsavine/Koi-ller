@@ -32,7 +32,10 @@ public class PlayerInputAndMovement extends KeyAdapter implements MouseListener{
     @Override public void keyPressed(KeyEvent e)  { setKey(e.getKeyCode(), true); }
     @Override public void keyReleased(KeyEvent e) { setKey(e.getKeyCode(), false); }
 
-    @Override public void mousePressed(MouseEvent e)  { fire = true; }
+    @Override public void mousePressed(MouseEvent e) {
+        if (!panel.game_over) { fire = true; }
+        else if (panel.replayButton().contains(e.getPoint())) { panel.startRun(); }
+    }
     @Override public void mouseReleased(MouseEvent e) { fire = false; }
     @Override public void mouseClicked(MouseEvent e)  {}
     @Override public void mouseEntered(MouseEvent e) {}
@@ -40,11 +43,23 @@ public class PlayerInputAndMovement extends KeyAdapter implements MouseListener{
 
     private void setKey(int code, boolean pressed) {
         if (code == KeyEvent.VK_ESCAPE) System.exit(0);
+        if (code == KeyEvent.VK_ENTER && pressed && panel.game_over) panel.startRun();
         if (code == KeyEvent.VK_SPACE) fire = pressed;
+        if (code == KeyEvent.VK_M && pressed) panel.music.toggleMute();
+        if (code == KeyEvent.VK_P && pressed) panel.saveScreenshot();
         if (code == KeyEvent.VK_LEFT  || code == KeyEvent.VK_A) left  = pressed;
         if (code == KeyEvent.VK_RIGHT || code == KeyEvent.VK_D) right = pressed;
         if (code == KeyEvent.VK_UP    || code == KeyEvent.VK_W) up    = pressed;
         if (code == KeyEvent.VK_DOWN  || code == KeyEvent.VK_S) down  = pressed;
+    }
+
+    /** For a new run: the fish stands still and faces up. Keys still held down keep working. */
+    void reset() {
+        vx = 0;
+        vy = 0;
+        faceX = 0;
+        faceY = -1;
+        fireCooldown = 0;
     }
 
     /** Called once per frame by the game loop. dt = seconds since the last frame. */
@@ -115,7 +130,7 @@ public class PlayerInputAndMovement extends KeyAdapter implements MouseListener{
         if (fire && fireCooldown <= 0) {
             double cx = panel.playerX + panel.playerDrawWidth() / 2.0;
             double cy = panel.playerY + panel.PLAYER_HEIGHT / 2.0;
-            panel.bullets.add(new Bullet(cx, cy, faceX, faceY, Bullet.PLAYER_BULLET_SPEED));
+            panel.bullets.add(new Bullet(cx, cy, faceX, faceY, BulletType.KOI));
             fireCooldown = FIRE_DELAY;
         }
 

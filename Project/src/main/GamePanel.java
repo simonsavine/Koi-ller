@@ -2,13 +2,18 @@ package main;
 
 import javax.imageio.ImageIO;
 import javax.swing.JPanel;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Image;
+import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
 import java.net.URL;
+import java.io.File;
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.awt.Graphics2D;
 import java.awt.Color;
 import java.awt.Font;
@@ -18,7 +23,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.ArrayDeque;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Random;
 import java.awt.Rectangle;
 
 public class GamePanel extends JPanel{
@@ -37,35 +47,55 @@ public class GamePanel extends JPanel{
     private final PlayerInputAndMovement input = new PlayerInputAndMovement(this);
     private long lastFrameTime = System.nanoTime();
 
-    final int PISTOL_HEIGHT = 250; // on-screen height of the pistol cop
-    final int ENEMY_COUNT = 6; // How many enemies will appear on screen
+    final int ENEMY_COUNT = 6; // cops in wave 1
+    final int BOSS_EVERY = 5;  // the Salmon comes in waves 5, 10, 15...
+    final int BOSS_ESCORT = 2; // cops that come with it
+    final double SPAWN_GAP = 1.5; // seconds between two cops appearing
+    final int MAX_HEALTH = 5; // hearts
+    final double SAFE_TIME = 1.5; // after a hit, the fish blinks and can't be hurt for this many seconds
+    final int HEART_SIZE = 62;
+
+    private final int firstWave; // where every run starts
     int score = 0;
-    int waves = 1;
+    int waves;
+    int health = MAX_HEALTH;
+    double safeFor = 0; // seconds of safety left after the last hit
     final ApiClient api;
     final Leaderboard leaderboard = new Leaderboard();
     boolean game_over = false;
     long run_start = System.nanoTime();
-    final int score_addition = 100; // points per kill
-    final int PISTOL_HEALTH = 3;   // player shots needed to kill one
-    BufferedImage pistolDown, pistolUp, pistolLeft, pistolRight; // loaded once, shared by every pistol cop
+
+    // Java has no "no cursor" setting, so this is a cursor made from an empty, see-through image
+    private final Cursor hiddenCursor = Toolkit.getDefaultToolkit().createCustomCursor(
+            new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), new Point(0, 0), "hidden");
+
+    private final Random random = new Random();
+    final Queue<EnemyType> toSpawn = new ArrayDeque<>(); // the rest of this wave, still to appear
+    private double spawnCooldown = 0; // seconds until the next one appears
 
     final List<Enemy> enemies = new ArrayList<>();
     final ExecutorService pool = Executors.newFixedThreadPool(2);
 
-    final List<Bullet> bullets = new ArrayList<>();
-    Image bulletSprite; // pre-scaled to Bullet.HEIGHT once, so it stays smooth when drawn
+    final List<Bullet> bullets = new ArrayList<>();      // the fish's shots
+    final List<Bullet> enemyBullets = new ArrayList<>(); // the cops' shots
 
-    public GamePanel(ApiClient api) {
+    // Every image is loaded once and shared by all the enemies or bullets of that kind
+    private final Map<EnemyType, Image[]> enemySprites = new EnumMap<>(EnemyType.class);
+    private final Map<BulletType, Image> bulletSprites = new EnumMap<>(BulletType.class);
+    private Image heart, heartEmpty;
+    private final SpawnEffect spawnEffect = new SpawnEffect();
+    final Music music = new Music();
+
+    public GamePanel(ApiClient api, int firstWave) {
 
         this.api = api;
+        this.firstWave = firstWave;
 
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setDoubleBuffered(true);
         getPlayerImage();
-        currentFrame = up;
-        getPistolImage();
-        spawnWave();
-        getBulletImage();
+        getGameImages();
+        startRun();
 
         addKeyListener(input);
         addMouseListener(input); // clicks/trackpad presses go to the same input object
@@ -77,50 +107,106 @@ public class GamePanel extends JPanel{
             double dt = Math.min((now - lastFrameTime) / 1e9, 0.05); 
             lastFrameTime = now;
             if (game_over) { return; }
-            input.update(dt);
-            double px = playerX + playerDrawWidth() / 2.0; // fish centre, after this frame's move
-            double py = playerY + PLAYER_HEIGHT / 2.0;
-            for (Bullet b : bullets) b.update(dt);
-            for (Enemy en : enemies) {
-                en.update(dt);
-                if (en.pending == null) {
-                    Snapshot snap = new Snapshot(en.x, en.y, px, py);
-                    en.pending = pool.submit(() -> EnemyBrain.decide(snap));
-                } else if (en.pending.isDone()) {
-                    try { en.applyMove(en.pending.get());}
-                    catch (InterruptedException | ExecutionException ex) {
-                        ex.printStackTrace();
-                    }
-                    en.pending = null;
-                }
-            }
-            // Bullet hits: check every bullet against every enemy
-            for (Bullet b : bullets) {
-                if (b.used) continue; // already hit something: move to the next bullet
-                for (Enemy enemy : enemies) {
-                    if (enemy.isDead()) { continue; }
-                    if (b.getBounds().intersects(enemy.getBounds())) {
-                        enemy.takeDamage(1);
-                        if (enemy.isDead()) { score += score_addition; }
-                        b.used = true;
-                        break;
-                    }
-                }
-            }   
-
-            bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT)|| b.used);
-            enemies.removeIf(enemy -> enemy.isDead());
-
-            if (enemies.isEmpty()) { waves += 1; spawnWave(); }
-            for (Enemy enemy: enemies) {
-                if (enemy.bodyBounds().intersects(playerBounds())) {
-                    endRun();
-                    break;
-                }
-
-            }
+            update(dt);
             repaint();
         }).start();
+    }
+
+    /** Puts everything back to the start: used for the first run and by the Play again button. */
+    void startRun() {
+        enemies.clear();
+        toSpawn.clear();
+        bullets.clear();
+        enemyBullets.clear();
+
+        score = 0;
+        waves = firstWave;
+        health = MAX_HEALTH;
+        safeFor = 0;
+        spawnCooldown = 0;
+
+        playerX = WIDTH / 2.0;
+        playerY = HEIGHT - PLAYER_HEIGHT;
+        currentFrame = up;
+        input.reset();
+
+        leaderboard.showLoading(); // the old list would miss this run
+        run_start = System.nanoTime();
+        game_over = false;
+        setCursor(hiddenCursor);
+        startWave();
+    }
+
+    /** Where the Play again button is, on the game-over screen: under the top 10. */
+    Rectangle replayButton() {
+        int width = 420, height = 84;
+        int top = Math.min(HEIGHT / 4 + 560, HEIGHT - height - 20); // stays on the screen if it is small
+        return new Rectangle((WIDTH - width) / 2, top, width, height);
+    }
+
+    /** Moves the whole game forward by dt seconds. */
+    void update(double dt) {
+        input.update(dt);
+        double px = playerX + playerDrawWidth() / 2.0; // fish centre, after this frame's move
+        double py = playerY + PLAYER_HEIGHT / 2.0;
+        spawnNext(dt, px, py);
+
+        for (Bullet b : bullets) b.update(dt);
+        for (Bullet b : enemyBullets) b.update(dt);
+        for (Enemy en : enemies) {
+            en.update(dt);
+            en.shoot(px, py, enemyBullets);
+            if (en.pending == null) {
+                Snapshot snap = new Snapshot(en.x, en.y, en.type.speed, px, py);
+                en.pending = pool.submit(() -> EnemyBrain.decide(snap));
+            } else if (en.pending.isDone()) {
+                try { en.applyMove(en.pending.get());}
+                catch (InterruptedException | ExecutionException ex) {
+                    ex.printStackTrace();
+                }
+                en.pending = null;
+            }
+        }
+
+        // Bullet hits: check every bullet against every enemy
+        for (Bullet b : bullets) {
+            for (Enemy enemy : enemies) {
+                if (enemy.isDead() || !enemy.hasSpawned()) { continue; }
+                if (b.getBounds().intersects(enemy.getBounds())) {
+                    enemy.takeDamage(b.type.damage);
+                    if (enemy.isDead()) { score += enemy.type.score; }
+                    b.used = true;
+                    break;
+                }
+            }
+        }
+
+        // What hurts the fish: the cops' bullets, and touching a cop
+        safeFor -= dt;
+        for (Bullet b : enemyBullets) {
+            if (b.getBounds().intersects(playerBounds())) {
+                b.used = true;
+                hurtPlayer(b.type.damage);
+            }
+        }
+        for (Enemy enemy : enemies) {
+            if (enemy.isDead() || !enemy.hasSpawned()) { continue; }
+            if (enemy.bodyBounds().intersects(playerBounds())) { hurtPlayer(1); }
+        }
+
+        bullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT) || b.used);
+        enemyBullets.removeIf(b -> b.offScreen(WIDTH, HEIGHT) || b.used);
+        enemies.removeIf(enemy -> enemy.isDead());
+
+        if (health <= 0) { endRun(); }
+        else if (enemies.isEmpty() && toSpawn.isEmpty()) { waves += 1; startWave(); }
+    }
+
+    /** Takes hearts from the fish, unless it was hit a moment ago. */
+    void hurtPlayer(int hearts) {
+        if (safeFor > 0) { return; }
+        health = Math.max(0, health - hearts);
+        safeFor = SAFE_TIME;
     }
 
     /** On-screen width of the fish (keeps the sprite's proportions). */
@@ -136,20 +222,53 @@ public class GamePanel extends JPanel{
                              (int) playerY + (PLAYER_HEIGHT - size) / 2, size, size);
     }
 
-    /** Adds one wave of pistol cops, evenly spaced, just above the screen so they walk in. */
-    void spawnWave() {
-        int count = ENEMY_COUNT + waves - 1; // wave 1 has ENEMY_COUNT cops, then one more each wave
+    /** Decides who comes in this wave. They appear one by one in spawnNext. */
+    void startWave() {
+        boolean bossWave = waves % BOSS_EVERY == 0;
+        int cops = bossWave ? BOSS_ESCORT : ENEMY_COUNT + waves - 1; // one more cop each wave
 
-        for (int i = 1; i <= count; i++) {
-            double slice = WIDTH / (count + 1.0);
-            enemies.add(new Enemy(
-                i * slice, -PISTOL_HEIGHT / 2.0, PISTOL_HEIGHT, PISTOL_HEALTH,
-                              pistolDown, pistolUp, pistolLeft, pistolRight));
+        if (bossWave) { toSpawn.add(EnemyType.SALMON); }
+        for (int i = 0; i < cops; i++) {
+            toSpawn.add(random.nextBoolean() ? EnemyType.PISTOL : EnemyType.SHOTGUN);
         }
+        if (bossWave) { music.playBoss(); } else { music.playWaves(); }
+    }
+
+    /** Every SPAWN_GAP seconds, the next enemy of the wave appears at a random spot away from the fish. */
+    void spawnNext(double dt, double fishX, double fishY) {
+        spawnCooldown -= dt;
+        if (toSpawn.isEmpty() || spawnCooldown > 0) { return; }
+        EnemyType type = toSpawn.remove();
+        spawnCooldown = Math.max(SPAWN_GAP, type.spawnTime); // the Salmon's entrance finishes before its escort comes
+
+        // Keeps the whole sprite on the screen, and the Salmon clear of the black film bars
+        int margin = (int) (type.height * (type == EnemyType.SALMON ? 0.85 : 0.5));
+        double x, y;
+        int tries = 0; // on a crowded screen, give up looking after 50 spots
+        do {
+            x = margin + random.nextDouble() * (WIDTH - 2 * margin);
+            y = margin + random.nextDouble() * (HEIGHT - 2 * margin);
+            tries++;
+        } while (tries < 50 && tooClose(x, y, fishX, fishY));
+
+        // At least a second of warning, then random so the cops don't all fire together
+        double firstShot = 1 + random.nextDouble() * type.fireDelay;
+        enemies.add(new Enemy(type, x, y, enemySprites.get(type), firstShot));
+    }
+
+    /** True if an enemy appearing at (x, y) would be near the fish or on top of another enemy. */
+    boolean tooClose(double x, double y, double fishX, double fishY) {
+        if (Math.hypot(x - fishX, y - fishY) < WIDTH / 4.0) { return true; }
+        for (Enemy enemy : enemies) {
+            if (Math.hypot(x - enemy.x, y - enemy.y) < enemy.height) { return true; }
+        }
+        return false;
     }
 
     void endRun() {
         game_over = true;
+        setCursor(Cursor.getDefaultCursor()); // visible again, to click Play again
+        music.stop();
         int seconds = (int) ((System.nanoTime() - run_start) / 1_000_000_000);
         int finalScore = score;
         int finalWave = waves;
@@ -167,6 +286,22 @@ public class GamePanel extends JPanel{
         });
     }
 
+    /** Saves a picture of the game to the Desktop. macOS's own screenshot keys can't draw over a full-screen game. */
+    void saveScreenshot() {
+        BufferedImage picture = new BufferedImage(getWidth(), getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics g = picture.getGraphics();
+        paint(g);
+        g.dispose();
+        String time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss"));
+        File file = new File(System.getProperty("user.home") + "/Desktop/Koi-ller " + time + ".png");
+        try {
+            ImageIO.write(picture, "png", file);
+            System.out.println("Screenshot saved: " + file);
+        } catch (IOException e) {
+            System.out.println("Screenshot not saved: " + e);
+        }
+    }
+
     @Override 
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
@@ -178,41 +313,96 @@ public class GamePanel extends JPanel{
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
             RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
-        if(bulletSprite != null) {
-            for (Bullet b : bullets) b.draw(g2d, bulletSprite); // drawn under the fish so shots appear from its body
+        // Entrances go first, so the Salmon's film bars never hide the fish
+        for (Enemy en : enemies) {
+            if (!en.hasSpawned()) { spawnEffect.draw(g2d, en, WIDTH, HEIGHT); }
         }
 
-        if(currentFrame != null) {
+        for (Bullet b : bullets) b.draw(g2d, bulletSprites.get(b.type)); // drawn under the fish so shots appear from its body
+
+        // After a hit the fish blinks: it is skipped for half of every fifth of a second
+        boolean hidden = safeFor > 0 && !game_over && safeFor % 0.2 < 0.1;
+        if(currentFrame != null && !hidden) {
             g2d.drawImage(currentFrame, (int) playerX, (int) playerY, playerDrawWidth(), PLAYER_HEIGHT, this);
         }
 
-        for (Enemy en : enemies) en.draw(g2d);
+        for (Enemy en : enemies) {
+            if (en.hasSpawned()) { en.draw(g2d); }
+        }
+        // After every enemy, so a cop can't cover the bar
+        for (Enemy en : enemies) {
+            if (en.type == EnemyType.SALMON && en.hasSpawned()) { drawHealthBar(g2d, en); }
+        }
+        for (Bullet b : enemyBullets) b.draw(g2d, bulletSprites.get(b.type));
+
+        // Hearts: full ones first, then the ones already lost
+        for (int i = 0; i < MAX_HEALTH; i++) {
+            g2d.drawImage(i < health ? heart : heartEmpty, 30 + i * (HEART_SIZE + 8), 24, HEART_SIZE, HEART_SIZE, this);
+        }
 
         // Thread counter: shows that 2 pool threads serve every enemy, however many there are
         int threads = ((ThreadPoolExecutor) pool).getPoolSize();
         g2d.setColor(Color.WHITE);
         g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
-        g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 50);
-        g2d.drawString("score: " + score + "   wave: " + waves, 30, 90);
+        g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 125);
+        g2d.drawString("score: " + score + "   wave: " + waves, 30, 165);
         
         if (game_over) {
             g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 72));
             String title = "GAME OVER";
-            String result = "SCORE: " + score;
+            String result = "SCORE: " + score + "   WAVE: " + waves;
             // drawString can't break lines, so each line is drawn (and centred) on its own
             int titleWidth = g2d.getFontMetrics().stringWidth(title);
             int resultWidth = g2d.getFontMetrics().stringWidth(result);
             g2d.drawString(title, (WIDTH - titleWidth) / 2, HEIGHT / 4 - 20);
             g2d.drawString(result, (WIDTH - resultWidth) / 2, HEIGHT / 4 + 70);
             leaderboard.draw(g2d, WIDTH / 2, HEIGHT / 4 + 110);
+            drawReplayButton(g2d);
         }
     }
 
+    private void drawReplayButton(Graphics2D g2d) {
+        Rectangle b = replayButton();
+        g2d.setColor(new Color(30, 15, 10)); // dark outline, like the sprites
+        g2d.fillRoundRect(b.x, b.y, b.width, b.height, 40, 40);
+        g2d.setColor(new Color(240, 90, 20)); // koi orange
+        g2d.fillRoundRect(b.x + 5, b.y + 5, b.width - 10, b.height - 10, 32, 32);
+
+        g2d.setColor(Color.WHITE);
+        g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 34));
+        String text = "PLAY AGAIN";
+        g2d.drawString(text, b.x + (b.width - g2d.getFontMetrics().stringWidth(text)) / 2, b.y + 43);
+        g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
+        String hint = "click or press Enter";
+        g2d.drawString(hint, b.x + (b.width - g2d.getFontMetrics().stringWidth(hint)) / 2, b.y + 67);
+    }
+
+    /** The Salmon takes many shots, so a bar above it shows how much health it has left. */
+    private void drawHealthBar(Graphics2D g2d, Enemy boss) {
+        int width = 220;
+        int left = (int) boss.x - width / 2;
+        int top = Math.max(10, (int) boss.y - boss.height / 2 - 24);
+        g2d.setColor(new Color(0, 0, 0, 170));
+        g2d.fillRoundRect(left - 3, top - 3, width + 6, 18, 10, 10);
+        g2d.setColor(new Color(230, 40, 30));
+        g2d.fillRoundRect(left, top, width * boss.health / boss.type.health, 12, 8, 8);
+    }
+
     /** Loads an image from the resources folder on the classpath, so it works from any folder or a .jar. */
-    private BufferedImage load(String name) throws IOException {
-        URL url = getClass().getResource("/resources/" + name);
+    private static BufferedImage load(String name) throws IOException {
+        URL url = GamePanel.class.getResource("/resources/" + name);
         if (url == null) throw new IOException("Missing image: /resources/" + name);
         return ImageIO.read(url);
+    }
+
+    /** Same as load, but prints the problem and returns null instead of throwing. */
+    static BufferedImage loadImage(String name) {
+        try {
+            return load(name);
+        } catch (IOException e) {
+            e.printStackTrace();
+            return null;
+        }
     }
 
     public void getPlayerImage() {
@@ -227,30 +417,16 @@ public class GamePanel extends JPanel{
             }
         }
 
-    public void getBulletImage() {
-        try {
-            BufferedImage raw = load("PlayerBullet.png");
-            int w = raw.getWidth() * Bullet.HEIGHT / raw.getHeight();
-            BufferedImage scaled = new BufferedImage(w, Bullet.HEIGHT, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = scaled.createGraphics();
-            g.drawImage(raw.getScaledInstance(w, Bullet.HEIGHT, Image.SCALE_SMOOTH), 0, 0, null);
-            g.dispose();
-            bulletSprite = scaled;
-        } catch (IOException e) {
-            e.printStackTrace();
+    /** Loads the sprites of every enemy and bullet type, and the hearts. */
+    public void getGameImages() {
+        for (EnemyType type : EnemyType.values()) {
+            enemySprites.put(type, new Image[] {
+                loadImage(type.sprites + "Down.png"), loadImage(type.sprites + "Up.png"),
+                loadImage(type.sprites + "Left.png"), loadImage(type.sprites + "Right.png") });
         }
+        for (BulletType type : BulletType.values()) { bulletSprites.put(type, loadImage(type.image)); }
+        heart = loadImage("Heart.png");
+        heartEmpty = loadImage("HeartEmpty.png");
     }
-
-    public void getPistolImage() {
-
-            try {
-                pistolDown = load("BE PistolDown.png");
-                pistolUp = load("BE PistolUp.png");
-                pistolLeft = load("BE PistolLeft.png");
-                pistolRight = load("BE PistolRight.png");
-            }catch(IOException e) {
-                e.printStackTrace();
-            }
-        }
 
 }

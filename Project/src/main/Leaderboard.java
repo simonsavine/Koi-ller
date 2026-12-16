@@ -34,6 +34,9 @@ public class Leaderboard {
         rows = loaded;
     }
 
+    /** Until load() has the new list. */
+    void showLoading() { rows = List.of("loading..."); }
+
     /** For when the server can't be reached. */
     void showUnavailable() { rows = List.of("leaderboard unavailable"); }
 

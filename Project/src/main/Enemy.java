@@ -1,41 +1,73 @@
 package main;
 
 import java.awt.Graphics2D;
+import java.util.List;
 import java.util.concurrent.Future;
 import java.awt.Image;
 import java.awt.Rectangle;
 
-/** One enemy (e.g. the pistol cop): its position, health and sprites. */
+/** One enemy (pistol cop, shotgun cop or the Salmon): its position, health and sprites. */
 public class Enemy {
+
+    final EnemyType type;
 
     // Per-enemy state (not static: every enemy has its own)
     double x, y;          // CENTRE of the enemy, like Bullet (makes aiming and collisions easier)
     final int height;     // on-screen height in px; width keeps the sprite's proportions
     int health;
     double vx, vy;
+    double age = 0;       // seconds since it started to appear
+    private double fireCooldown; // seconds until its next shot
     Future<Move> pending;
 
     // The four facing sprites, loaded ONCE by GamePanel and shared by every enemy of this kind
     private final Image down, up, left, right;
     Image currentFrame;   // which of the four is drawn right now
 
-    Enemy(double x, double y, int height, int health,
-          Image down, Image up, Image left, Image right) {
+    /**
+     * @param frames     the facing sprites, in the order down, up, left, right
+     * @param firstShot  seconds it waits before its first shot (random, so the cops don't all fire together)
+     */
+    Enemy(EnemyType type, double x, double y, Image[] frames, double firstShot) {
+        this.type = type;
         this.x = x;
         this.y = y;
-        this.height = height;
-        this.health = health;
-        this.down = down;
-        this.up = up;
-        this.left = left;
-        this.right = right;
-        currentFrame = down; // start facing the player, who begins at the bottom
+        height = type.height;
+        health = type.health;
+        fireCooldown = firstShot;
+        down = frames[0];
+        up = frames[1];
+        left = frames[2];
+        right = frames[3];
+        currentFrame = down;
     }
+
+    /** False while the entrance effect plays: it can't move, shoot, hurt the fish or be hit yet. */
+    boolean hasSpawned() { return age >= type.spawnTime; }
 
     /** Called every frame: position changes by velocity * time passed. */
     void update(double dt) {
+        age += dt;
+        if (!hasSpawned()) { return; }
         x += vx * dt;
         y += vy * dt;
+        fireCooldown -= dt;
+    }
+
+    /** Fires at the fish (targetX, targetY) if fireDelay seconds have passed since the last shot. */
+    void shoot(double targetX, double targetY, List<Bullet> bullets) {
+        if (!hasSpawned() || fireCooldown > 0) { return; }
+        fireCooldown = type.fireDelay;
+
+        double aim = Math.atan2(targetY - y, targetX - x); // angle from the enemy to the fish
+        double muzzle = height * 0.4;                      // start at the gun, not inside the body
+        double startX = x + Math.cos(aim) * muzzle;
+        double startY = y + Math.sin(aim) * muzzle;
+        for (int i = 0; i < type.shots; i++) {
+            // Fan the bullets out around the aim: with 3 shots, i gives -1, 0, 1 times the spread
+            double angle = aim + Math.toRadians((i - (type.shots - 1) / 2.0) * type.spread);
+            bullets.add(new Bullet(startX, startY, Math.cos(angle), Math.sin(angle), type.bullet));
+        }
     }
 
     void applyMove( Move m) {
