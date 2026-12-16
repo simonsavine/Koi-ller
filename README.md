@@ -11,7 +11,7 @@ Java final project, CS6103.
 
 ```
 Project/            the game (Java Swing)
-  src/main/         game source: Main, GamePanel, PlayerInputAndMovement, Enemy, Bullet,
+  src/main/         game source: Main, LoginScreen, GamePanel, PlayerInputAndMovement, Enemy, Bullet,
                     EnemyType and BulletType (all the tuning numbers), SpawnEffect, Music
   src/resources/    sprites, backgrounds and music, loaded from the classpath
 backend/            the server (Spring Boot 4.2, Java 25, PostgreSQL)
@@ -68,6 +68,9 @@ java -cp out:Project/src main.Main
 
 To start at a later wave, add its number: `java -cp out:Project/src main.Main 5` goes straight to
 the Salmon.
+
+The game opens on a login screen: log in or register there and the first wave starts. The backend has to
+be running.
 
 Controls: arrows or WASD to move, hold Space or the mouse button to shoot, M to turn the music
 off and on, P to save a screenshot to the Desktop, Esc to quit. After a game over, click Play again or press Enter.
