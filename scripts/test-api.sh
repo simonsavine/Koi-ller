@@ -64,7 +64,7 @@ else
   echo "20 runs saved at once"
   for i in $(seq 20); do
     curl -s -o /dev/null -X POST "$BASE/api/runs" -H 'Content-Type: application/json' -H "X-Auth-Token: $TOKEN" \
-      -d "{\"score\":$((3000 + i * 20)),\"waveReached\":7,\"durationSeconds\":210}" &
+      -d "{\"score\":$((4400 - i * 20)),\"waveReached\":7,\"durationSeconds\":210}" &
   done
   wait
 
@@ -75,8 +75,8 @@ else
     [ "$n" -le 10 ] && echo "        $n entries (max 10): ok" || { echo "  FAIL  leaderboard has $n entries, want at most 10"; fail=$((fail+1)); }
     best=$(jq -r --arg u "$USER_NAME" '.[] | select(.username == $u) | .bestScore' <<<"$BODY")
     if [ -n "$best" ]; then
-      [ "$best" = "3400" ] && { echo "  PASS  best score kept at 3400 (not 500)"; pass=$((pass+1)); } \
-                           || { echo "  FAIL  best score is $best, want 3400"; fail=$((fail+1)); }
+      [ "$best" = "4380" ] && { echo "  PASS  best score is 4380, the highest of the 20"; pass=$((pass+1)); } \
+                           || { echo "  FAIL  best score is $best, want 4380"; fail=$((fail+1)); }
     else
       echo "        $USER_NAME not in the top 10 (fine if 10 players score higher)"
     fi

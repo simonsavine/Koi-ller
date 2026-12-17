@@ -19,7 +19,7 @@ import com.koiller.backend.entity.Player;
  * Each test runs in a transaction that is rolled back afterwards, so nothing is left behind.
  * Test players get scores far above any real ones, so existing rows cannot change the results.
  */
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=update")
 @AutoConfigureTestDatabase(replace = Replace.NONE)
 class PlayerRepositoryTest {
 

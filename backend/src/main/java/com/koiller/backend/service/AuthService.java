@@ -65,7 +65,7 @@ public class AuthService {
 
     private static String newToken() { return UUID.randomUUID().toString(); }
 
-    /** The same answer for a wrong name and a wrong password, so nobody can find out which names exist. */
+    /** The same answer for a wrong name and a wrong password, so it doesn't say which of the two was wrong. */
     private static ResponseStatusException badLogin() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Bad username or password");
     }
