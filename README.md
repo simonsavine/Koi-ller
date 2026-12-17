@@ -73,7 +73,7 @@ the Salmon.
 The game opens on a login screen: log in or register there and the first wave starts. The backend has to
 be running.
 
-Controls: arrows or WASD to move, hold Space or the mouse button to shoot, M to turn the music
+Controls: arrows or WASD to move, hold Space or the mouse button to shoot, 0 to turn the music
 off and on, P to save a screenshot to the Desktop, Esc to quit. After a game over, click Play again or press Enter.
 
 ## API

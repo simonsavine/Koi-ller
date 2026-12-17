@@ -8,7 +8,7 @@ import javax.sound.sampled.Clip;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 
-/** The soundtrack: one looping track for normal waves and one for the Salmon. M turns it off and on. */
+/** The soundtrack: one looping track for normal waves and one for the Salmon. 0 turns it off and on. */
 public class Music {
 
     private final Clip waves = load("MusicWaves.wav", 0);

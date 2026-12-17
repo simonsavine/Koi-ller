@@ -53,7 +53,7 @@ public class PlayerInputAndMovement extends KeyAdapter implements MouseListener,
         if (code == KeyEvent.VK_ESCAPE) System.exit(0);
         if (code == KeyEvent.VK_ENTER && pressed && panel.game_over) panel.startRun();
         if (code == KeyEvent.VK_SPACE) fire = pressed;
-        if (code == KeyEvent.VK_M && pressed) panel.music.toggleMute();
+        if (code == KeyEvent.VK_0 && pressed) panel.music.toggleMute();
         if (code == KeyEvent.VK_P && pressed) panel.saveScreenshot();
         if (code == KeyEvent.VK_LEFT  || code == KeyEvent.VK_A) left  = pressed;
         if (code == KeyEvent.VK_RIGHT || code == KeyEvent.VK_D) right = pressed;
