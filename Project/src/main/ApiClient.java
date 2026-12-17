@@ -1,14 +1,17 @@
 package main;
 
-import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 
+/** Talks to the server over HTTP, with JSON. Every call waits for the answer, so never call it on the Swing thread. */
 public class ApiClient {
     static final String BASE = "http://localhost:8081";
-    HttpClient http = HttpClient.newHttpClient();
-    String token = null;
+    final HttpClient http = HttpClient.newHttpClient();
+    String token = null; // who is logged in; null until login or register works
 
     /** Sends JSON to the server and returns its answer. Adds the login token once we have one. */
     HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
@@ -17,7 +20,7 @@ public class ApiClient {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json));
 
-        if (token != null) { builder.header("X-AUTH-TOKEN", token); }
+        if (token != null) { builder.header("X-Auth-Token", token); }
 
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
@@ -32,19 +35,24 @@ public class ApiClient {
 
     /** Logs in and keeps the token. Returns false if the username or password is wrong. */
     boolean login(String username, String password) throws IOException, InterruptedException {
-        String json = "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}";
-        HttpResponse<String> answer = post("/api/auth/login", json);
-        if (answer.statusCode() != 200) { return false; }
-        token = answer.body().split("\"")[3]; // {"token":"abc"...} cut at each quote: piece 3 is the token
-        return true;
+        return authenticate("/api/auth/login", 200, username, password);
     }
 
     /** Creates an account and keeps its token. Returns false if the server refuses, e.g. name taken. */
     boolean register(String username, String password) throws IOException, InterruptedException {
+        return authenticate("/api/auth/register", 201, username, password);
+    }
+
+    /** Sends a username and password, and keeps the token if the server answers with the success code. */
+    private boolean authenticate(String path, int success, String username, String password)
+            throws IOException, InterruptedException {
         String json = "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}";
-        HttpResponse<String> answer = post("/api/auth/register", json);
-        if (answer.statusCode() != 201) { return false; }
-        token = answer.body().split("\"")[3];
+        HttpResponse<String> answer = post(path, json);
+        if (answer.statusCode() != success) { return false; }
+
+        String[] pieces = answer.body().split("\""); // {"token":"abc"...} cut at each quote: piece 3 is the token
+        if (pieces.length < 4) { throw new IOException("Not a Koi-ller server: no token in its answer"); }
+        token = pieces[3];
         return true;
     }
 

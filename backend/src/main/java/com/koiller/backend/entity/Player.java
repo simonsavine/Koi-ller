@@ -2,9 +2,11 @@ package com.koiller.backend.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Table(name = "players")
+@DynamicUpdate // saves only what changed, so logging in never rewrites the best score
 public class Player {
 
     @Id
@@ -29,7 +31,7 @@ public class Player {
     public void setAuthToken(String authToken) { this.authToken = authToken; }
     public void setBestScore(int bestScore) { this.bestScore = bestScore; }
 
-    protected Player(){}
+    protected Player() {} // for JPA
 
     public Player(String username, String passwordHash) {
         this.username = username;
@@ -39,4 +41,3 @@ public class Player {
         this.bestScore = 0;
     }
 }
-

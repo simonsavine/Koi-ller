@@ -1,10 +1,14 @@
 package main;
+
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 
-public class PlayerInputAndMovement extends KeyAdapter implements MouseListener{
+/** Reads the keyboard and mouse, and moves the fish. */
+public class PlayerInputAndMovement extends KeyAdapter implements MouseListener, FocusListener {
 
     private final GamePanel panel;
 
@@ -40,6 +44,10 @@ public class PlayerInputAndMovement extends KeyAdapter implements MouseListener{
     @Override public void mouseClicked(MouseEvent e)  {}
     @Override public void mouseEntered(MouseEvent e) {}
     @Override public void mouseExited(MouseEvent e) {}
+
+    @Override public void focusGained(FocusEvent e) {}
+    /** Switching to another app: we won't hear the keys being released, so let go of them all. */
+    @Override public void focusLost(FocusEvent e) { left = right = up = down = fire = false; }
 
     private void setKey(int code, boolean pressed) {
         if (code == KeyEvent.VK_ESCAPE) System.exit(0);

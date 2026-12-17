@@ -1,10 +1,10 @@
 package main;
 
 import java.awt.Graphics2D;
-import java.util.List;
-import java.util.concurrent.Future;
 import java.awt.Image;
 import java.awt.Rectangle;
+import java.util.List;
+import java.util.concurrent.Future;
 
 /** One enemy (pistol cop, shotgun cop or the Salmon): its position, health and sprites. */
 public class Enemy {
@@ -15,10 +15,10 @@ public class Enemy {
     double x, y;          // CENTRE of the enemy, like Bullet (makes aiming and collisions easier)
     final int height;     // on-screen height in px; width keeps the sprite's proportions
     int health;
-    double vx, vy;
+    double vx, vy;        // velocity (px/s), set by the last decision
     double age = 0;       // seconds since it started to appear
     private double fireCooldown; // seconds until its next shot
-    Future<Move> pending;
+    Future<Move> pending; // the decision a pool thread is working on, or null
 
     // The four facing sprites, loaded ONCE by GamePanel and shared by every enemy of this kind
     private final Image down, up, left, right;
@@ -70,13 +70,14 @@ public class Enemy {
         }
     }
 
-    void applyMove( Move m) {
+    /** Takes the velocity a pool thread decided, and faces that way. */
+    void applyMove(Move m) {
         vx = m.vx();
         vy = m.vy();
 
         if (vx != 0 || vy != 0) { // standing still: keep the current facing
-            if (Math.abs(vx) > Math.abs(vy)) { currentFrame = vx > 0 ? right:left; }
-            else { currentFrame = vy > 0 ? down:up; }
+            if (Math.abs(vx) > Math.abs(vy)) { currentFrame = vx > 0 ? right : left; }
+            else { currentFrame = vy > 0 ? down : up; }
         }
     }
 

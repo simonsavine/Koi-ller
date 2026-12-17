@@ -12,6 +12,7 @@ import com.koiller.backend.repository.RunRepository;
 
 import jakarta.transaction.Transactional;
 
+/** Saves finished runs. */
 @Service
 public class RunService {
     private final PlayerRepository playerRepository;
@@ -22,9 +23,10 @@ public class RunService {
         this.runRepository = runRepository;
     }
 
+    /** Saves the run and, if it beats it, the player's best score: both or neither. */
     @Transactional
     public void submitRun(String token, RunRequest req) {
-        Player p = playerRepository.findByAuthToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid token"));
+        Player p = playerRepository.findByAuthToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid token"));
         Run r = new Run(p, req.score(), req.waveReached(), req.durationSeconds());
         runRepository.save(r);
 

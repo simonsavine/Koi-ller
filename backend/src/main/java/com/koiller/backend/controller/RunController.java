@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.koiller.backend.dto.RunRequest;
-import com.koiller.backend.repository.PlayerRepository;
 import com.koiller.backend.service.RunService;
 
 import jakarta.validation.Valid;
@@ -17,16 +16,15 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/runs")
 public class RunController {
+    private final RunService runService;
 
     public RunController(RunService runService) {
         this.runService = runService;
     }
 
-    private final RunService runService;
-    
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public void submitRun(@RequestHeader("X-Auth-Token") String token, @Valid @RequestBody RunRequest req) {
-        runService.submitRun(token,req);
+        runService.submitRun(token, req);
     }
 }

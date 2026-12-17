@@ -2,8 +2,8 @@ package main;
 
 import java.awt.Graphics2D;
 import java.awt.Image;
-import java.awt.geom.AffineTransform;
 import java.awt.Rectangle;
+import java.awt.geom.AffineTransform;
 
 /** One shot: flies in a straight line, at a fixed speed, in the direction it was fired. */
 public class Bullet {

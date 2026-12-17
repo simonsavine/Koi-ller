@@ -6,8 +6,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.koiller.backend.dto.LeaderboardEntry;
 import com.koiller.backend.entity.Player;
 import com.koiller.backend.repository.PlayerRepository;
-import java.util.List;
+
 import java.util.ArrayList;
+import java.util.List;
 
 @RestController
 public class LeaderboardController {

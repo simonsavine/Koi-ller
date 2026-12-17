@@ -42,6 +42,9 @@ REG_TOKEN=$(jq -r '.token // empty' <<<"$BODY" 2>/dev/null)
 check "register same name again"         409 POST /api/auth/register "{\"username\":\"$USER_NAME\",\"password\":\"$PASS\"}"
 check "register with short password"     400 POST /api/auth/register "{\"username\":\"x$USER_NAME\",\"password\":\"abc\"}"
 check "register with blank username"     400 POST /api/auth/register "{\"username\":\"\",\"password\":\"$PASS\"}"
+LONG=$(printf 'a%.0s' $(seq 80))
+check "register with 80-character password" 400 POST /api/auth/register "{\"username\":\"x$USER_NAME\",\"password\":\"$LONG\"}"
+check "register with a quote in the name" 400 POST /api/auth/register "{\"username\":\"a\\\"b\",\"password\":\"$PASS\"}"
 check "login with wrong password"        401 POST /api/auth/login    "{\"username\":\"$USER_NAME\",\"password\":\"wrong-pass\"}"
 check "login with unknown user"          401 POST /api/auth/login    "{\"username\":\"nobody$RANDOM$RANDOM\",\"password\":\"$PASS\"}"
 check "login with right password"        200 POST /api/auth/login    "{\"username\":\"$USER_NAME\",\"password\":\"$PASS\"}"
@@ -57,6 +60,13 @@ else
   check "submit a worse run"             201 POST /api/runs '{"score":500,"waveReached":2,"durationSeconds":40}' "$TOKEN"
   check "submit run with bad token"      401 POST /api/runs '{"score":100,"waveReached":1,"durationSeconds":10}' "not-a-real-token"
   check "submit run with negative score" 400 POST /api/runs '{"score":-5,"waveReached":1,"durationSeconds":10}' "$TOKEN"
+
+  echo "20 runs saved at once"
+  for i in $(seq 20); do
+    curl -s -o /dev/null -X POST "$BASE/api/runs" -H 'Content-Type: application/json' -H "X-Auth-Token: $TOKEN" \
+      -d "{\"score\":$((3000 + i * 20)),\"waveReached\":7,\"durationSeconds\":210}" &
+  done
+  wait
 
   echo "Leaderboard"
   check "get leaderboard"                200 GET /api/leaderboard

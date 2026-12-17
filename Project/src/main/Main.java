@@ -1,4 +1,5 @@
 package main;
+
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 
@@ -6,16 +7,30 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
 public class Main {
-    public static void main(String[] Args) {
+    public static void main(String[] args) {
+        if (Main.class.getResource("/resources/Background.png") == null) {
+            System.err.println("Can't find the images. From the project folder, run: java -cp out:Project/src main.Main");
+            return;
+        }
         // Optional: start at a later wave, e.g. "java ... main.Main 5" goes straight to the Salmon
-        int firstWave = Args.length > 0 ? Integer.parseInt(Args[0]) : 1;
+        int firstWave = args.length > 0 ? readWave(args[0]) : 1;
         SwingUtilities.invokeLater(() -> openWindow(firstWave)); // Swing wants its windows built on its own thread
+    }
+
+    /** The wave number typed after main.Main, or 1 if it isn't a number from 1 up. */
+    private static int readWave(String text) {
+        try {
+            return Math.max(1, Integer.parseInt(text));
+        } catch (NumberFormatException e) {
+            System.err.println("\"" + text + "\" isn't a wave number, so the game starts at wave 1.");
+            return 1;
+        }
     }
 
     /** Opens the full-screen window on the login screen. */
     private static void openWindow(int firstWave) {
         JFrame window = new JFrame("Koi-ller");
-        window.setDefaultCloseOperation((JFrame.EXIT_ON_CLOSE));
+        window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         window.setUndecorated(true);
 
         ApiClient api = new ApiClient();
@@ -24,7 +39,7 @@ public class Main {
         window.setResizable(true);
 
         GraphicsDevice screen = GraphicsEnvironment.getLocalGraphicsEnvironment()
-        .getDefaultScreenDevice();
+                .getDefaultScreenDevice();
         screen.setFullScreenWindow(window);
 
         login.username.requestFocusInWindow(); // ready to type

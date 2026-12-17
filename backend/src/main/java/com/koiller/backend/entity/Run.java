@@ -25,9 +25,9 @@ public class Run {
     public int getDurationSeconds() { return durationSeconds; }
     public Instant getPlayedAt() { return playedAt; }
 
-    protected Run(){}
+    protected Run() {} // for JPA
 
-    public Run(Player player, int score, int waveReached, int durationSeconds){
+    public Run(Player player, int score, int waveReached, int durationSeconds) {
         this.player = player;
         this.score = score;
         this.waveReached = waveReached;

@@ -43,8 +43,9 @@ createdb koiller
 ```
 
 The backend connects to `jdbc:postgresql://localhost:5432/koiller` as the current OS user
-(see `backend/src/main/resources/application.properties`; change the username there if
-yours differs). Tables are created automatically on first start.
+(see `backend/src/main/resources/application.properties`; if your PostgreSQL user has another
+name or needs a password, set `spring.datasource.username` and `spring.datasource.password`
+there). Tables are created automatically on first start.
 
 ### 2. Backend
 
@@ -87,10 +88,11 @@ for invalid input, an `errors` map naming each bad field.
 | POST | `/api/runs` | `X-Auth-Token` header | `{"score", "waveReached", "durationSeconds"}` | 201 |
 | GET | `/api/leaderboard` | none | | 200, top 10 `[{"username", "bestScore"}]` |
 
-Rules: usernames are 3 to 20 characters and unique (409 if taken); passwords are at least
-6 characters and stored only as BCrypt hashes; a wrong username or password gives the same
+Rules: usernames are 3 to 20 characters, without quotes or backslashes, and unique (409 if
+taken); passwords are at least 6 characters, at most 72 bytes (BCrypt's limit), and stored only as BCrypt hashes; a wrong username or password gives the same
 401; run numbers cannot be negative (400). Saving a run and updating the player's best
-score happen in one transaction.
+score happen in one transaction, which locks the player's row so two runs saved at once can't
+overwrite each other.
 
 ## Testing
 

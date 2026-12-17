@@ -1,37 +1,38 @@
 package main;
 
-import javax.imageio.ImageIO;
-import javax.swing.JPanel;
+import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
-import java.net.URL;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.awt.Graphics2D;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.RenderingHints;
-import java.util.ArrayList;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Random;
-import java.awt.Rectangle;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import javax.imageio.ImageIO;
+import javax.swing.JPanel;
 
-public class GamePanel extends JPanel{
+/** The game itself: holds everything on the screen, moves it 60 times a second and draws it. */
+public class GamePanel extends JPanel {
 
     Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
     final int WIDTH = screen.width;
@@ -99,12 +100,13 @@ public class GamePanel extends JPanel{
 
         addKeyListener(input);
         addMouseListener(input); // clicks/trackpad presses go to the same input object
+        addFocusListener(input);
         setFocusable(true);
 
         // Game loop: ~60 updates per second
         new javax.swing.Timer(16, e -> {
             long now = System.nanoTime();
-            double dt = Math.min((now - lastFrameTime) / 1e9, 0.05); 
+            double dt = Math.min((now - lastFrameTime) / 1e9, 0.05); // after a hiccup, move at most 0.05 s
             lastFrameTime = now;
             if (game_over) { return; }
             update(dt);
@@ -130,7 +132,6 @@ public class GamePanel extends JPanel{
         currentFrame = up;
         input.reset();
 
-        leaderboard.showLoading(); // the old list would miss this run
         run_start = System.nanoTime();
         game_over = false;
         setCursor(hiddenCursor);
@@ -158,11 +159,12 @@ public class GamePanel extends JPanel{
         for (Enemy en : enemies) {
             en.update(dt);
             en.shoot(px, py, enemyBullets);
+            // The pool decides where it goes. At most one question per enemy is waiting, so the queue stays short
             if (en.pending == null) {
                 Snapshot snap = new Snapshot(en.x, en.y, en.type.speed, px, py);
                 en.pending = pool.submit(() -> EnemyBrain.decide(snap));
             } else if (en.pending.isDone()) {
-                try { en.applyMove(en.pending.get());}
+                try { en.applyMove(en.pending.get()); }
                 catch (InterruptedException | ExecutionException ex) {
                     ex.printStackTrace();
                 }
@@ -218,7 +220,7 @@ public class GamePanel extends JPanel{
 
     /** On-screen width of the fish (keeps the sprite's proportions). */
     int playerDrawWidth() {
-        if (currentFrame == null) return 0; 
+        if (currentFrame == null) return 0;
         return currentFrame.getWidth(this) * PLAYER_HEIGHT / currentFrame.getHeight(this);
     }
 
@@ -276,6 +278,7 @@ public class GamePanel extends JPanel{
         game_over = true;
         setCursor(Cursor.getDefaultCursor()); // visible again, to click Play again
         music.stop();
+        leaderboard.showLoading(); // the old list would miss this run
         int seconds = (int) ((System.nanoTime() - run_start) / 1_000_000_000);
         int finalScore = score;
         int finalWave = waves;
@@ -309,7 +312,7 @@ public class GamePanel extends JPanel{
         }
     }
 
-    @Override 
+    @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2d = (Graphics2D) g;
@@ -324,7 +327,7 @@ public class GamePanel extends JPanel{
 
         // After a hit the fish blinks: it is skipped for half of every fifth of a second
         boolean hidden = safeFor > 0 && !game_over && !bossEntering() && safeFor % 0.2 < 0.1;
-        if(currentFrame != null && !hidden) {
+        if (currentFrame != null && !hidden) {
             g2d.drawImage(currentFrame, (int) playerX, (int) playerY, playerDrawWidth(), PLAYER_HEIGHT, this);
         }
 
@@ -353,7 +356,7 @@ public class GamePanel extends JPanel{
         g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
         g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 125);
         g2d.drawString("score: " + score + "   wave: " + waves, 30, 165);
-        
+
         if (game_over) {
             g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 72));
             String title = "GAME OVER";
@@ -412,20 +415,16 @@ public class GamePanel extends JPanel{
         }
     }
 
-    public void getPlayerImage() {
-
-            try {
-                down = load("BE PlayerDown.png");
-                up = load("BE PlayerUp.png");
-                left = load("BE PlayerLeft.png");
-                right = load("BE PlayerRight.png");
-            }catch(IOException e) {
-                e.printStackTrace();
-            }
-        }
+    /** Loads the four facing sprites of the fish. */
+    private void getPlayerImage() {
+        down = loadImage("BE PlayerDown.png");
+        up = loadImage("BE PlayerUp.png");
+        left = loadImage("BE PlayerLeft.png");
+        right = loadImage("BE PlayerRight.png");
+    }
 
     /** Loads the sprites of every enemy and bullet type, and the hearts. */
-    public void getGameImages() {
+    private void getGameImages() {
         for (EnemyType type : EnemyType.values()) {
             enemySprites.put(type, new Image[] {
                 loadImage(type.sprites + "Down.png"), loadImage(type.sprites + "Up.png"),
@@ -435,5 +434,4 @@ public class GamePanel extends JPanel{
         heart = loadImage("Heart.png");
         heartEmpty = loadImage("HeartEmpty.png");
     }
-
 }
