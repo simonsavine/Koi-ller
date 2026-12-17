@@ -47,8 +47,6 @@ public class LoginScreen extends JPanel {
         this.api = api;
         this.onLogin = onLogin;
 
-        JLabel title = label("KOI-LLER", 96, DARK);
-        title.setHorizontalAlignment(SwingConstants.CENTER);
         message.setHorizontalAlignment(SwingConstants.CENTER);
         styleField(username);
         styleField(password);
@@ -75,7 +73,7 @@ public class LoginScreen extends JPanel {
         GridBagConstraints place = new GridBagConstraints();
         place.gridx = 0;
         place.insets = new Insets(50, 0, 0, 0);
-        add(title, place);
+        add(new Title(), place);
         place.insets = new Insets(10, 0, 0, 0);
         place.weighty = 1; // the box's row takes all the space left, and the box stays at its top
         place.anchor = GridBagConstraints.NORTH;
@@ -129,7 +127,7 @@ public class LoginScreen extends JPanel {
             if (register) {
                 return api.register(username, password) ? null : "Couldn't register. That username may be taken.";
             }
-            return api.login(username, password) ? null : "Wrong username or password.";
+            return api.login(username, password) ? null : "Wrong login. New player? Click Register.";
         } catch (IOException e) {
             return "Can't reach the server. Is it running?";
         } catch (InterruptedException e) {
@@ -143,6 +141,23 @@ public class LoginScreen extends JPanel {
         g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
         int fishWidth = fish.getWidth(this) * FISH_HEIGHT / fish.getHeight(this);
         g.drawImage(fish, getWidth() / 2, getHeight() - FISH_HEIGHT, fishWidth, FISH_HEIGHT, this);
+    }
+
+    /** The game's name, as a picture with letters made of koi. */
+    private static class Title extends JLabel {
+        private final Image picture = GamePanel.loadImage("Title.png");
+
+        Title() {
+            int width = 640; // half the picture's own size, so it stays sharp on a Retina screen
+            setPreferredSize(new Dimension(width, width * picture.getHeight(null) / picture.getWidth(null)));
+            getAccessibleContext().setAccessibleName("KOI-LLER"); // for screen readers
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(picture, 0, 0, getWidth(), getHeight(), this);
+        }
     }
 
     private static Font font(int size) { return new Font(Font.MONOSPACED, Font.BOLD, size); }

@@ -12,6 +12,7 @@ public class ApiClient {
     static final String BASE = "http://localhost:8081";
     final HttpClient http = HttpClient.newHttpClient();
     String token = null; // who is logged in; null until login or register works
+    String username = null; // the same player's name, to find their row on the leaderboard
 
     /** Sends JSON to the server and returns its answer. Adds the login token once we have one. */
     HttpResponse<String> post(String path, String json) throws IOException, InterruptedException {
@@ -53,6 +54,7 @@ public class ApiClient {
         String[] pieces = answer.body().split("\""); // {"token":"abc"...} cut at each quote: piece 3 is the token
         if (pieces.length < 4) { throw new IOException("Not a Koi-ller server: no token in its answer"); }
         token = pieces[3];
+        this.username = username;
         return true;
     }
 

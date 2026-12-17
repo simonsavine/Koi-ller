@@ -323,7 +323,9 @@ public class GamePanel extends JPanel {
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
             RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
-        for (Bullet b : bullets) b.draw(g2d, bulletSprites.get(b.type)); // drawn under the fish so shots appear from its body
+        if (!game_over) {
+            for (Bullet b : bullets) b.draw(g2d, bulletSprites.get(b.type)); // drawn under the fish so shots appear from its body
+        }
 
         // After a hit the fish blinks: it is skipped for half of every fifth of a second
         boolean hidden = safeFor > 0 && !game_over && !bossEntering() && safeFor % 0.2 < 0.1;
@@ -331,19 +333,26 @@ public class GamePanel extends JPanel {
             g2d.drawImage(currentFrame, (int) playerX, (int) playerY, playerDrawWidth(), PLAYER_HEIGHT, this);
         }
 
-        for (Enemy en : enemies) {
-            if (en.hasSpawned()) { en.draw(g2d); }
-        }
-        // After every enemy, so a cop can't cover the bar
-        for (Enemy en : enemies) {
-            if (en.type == EnemyType.SALMON && en.hasSpawned()) { drawHealthBar(g2d, en); }
-        }
-        for (Bullet b : enemyBullets) b.draw(g2d, bulletSprites.get(b.type));
+        // Once the run is over, the cops and bullets leave, so nothing sits behind the score and the top 10
+        if (!game_over) {
+            for (Enemy en : enemies) {
+                if (en.hasSpawned()) { en.draw(g2d); }
+            }
+            // After every enemy, so a cop can't cover the bar
+            for (Enemy en : enemies) {
+                if (en.type == EnemyType.SALMON && en.hasSpawned()) { drawHealthBar(g2d, en); }
+            }
+            for (Bullet b : enemyBullets) b.draw(g2d, bulletSprites.get(b.type));
 
-        // Entrances go on top, so the Salmon's spotlight and film bars cover the frozen game
-        for (Enemy en : enemies) {
-            if (!en.hasSpawned()) { spawnEffect.draw(g2d, en, WIDTH, HEIGHT); }
+            // Entrances go on top, so the Salmon's spotlight and film bars cover the frozen game
+            for (Enemy en : enemies) {
+                if (!en.hasSpawned()) { spawnEffect.draw(g2d, en, WIDTH, HEIGHT); }
+            }
         }
+
+        // Dark box, like the leaderboard's, so the hearts and numbers are readable on the bright water
+        g2d.setColor(new Color(0, 0, 0, 150));
+        g2d.fillRoundRect(14, 12, 590, 172, 20, 20);
 
         // Hearts: full ones first, then the ones already lost
         for (int i = 0; i < MAX_HEALTH; i++) {
@@ -354,7 +363,7 @@ public class GamePanel extends JPanel {
         int threads = ((ThreadPoolExecutor) pool).getPoolSize();
         g2d.setColor(Color.WHITE);
         g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
-        g2d.drawString("enemies: " + enemies.size() + "   pool threads: " + threads, 30, 125);
+        g2d.drawString("enemies: " + enemies.size() + "   threads: " + threads + " in total", 30, 125);
         g2d.drawString("score: " + score + "   wave: " + waves, 30, 165);
 
         if (game_over) {
@@ -387,15 +396,25 @@ public class GamePanel extends JPanel {
         g2d.drawString(hint, b.x + (b.width - g2d.getFontMetrics().stringWidth(hint)) / 2, b.y + 67);
     }
 
-    /** The Salmon takes many shots, so a bar above it shows how much health it has left. */
+    /** The Salmon takes many shots, so its name and a bar above it show how much health it has left. */
     private void drawHealthBar(Graphics2D g2d, Enemy boss) {
         int width = 220;
         int left = (int) boss.x - width / 2;
-        int top = Math.max(10, (int) boss.y - boss.height / 2 - 24);
+        int top = Math.max(50, (int) boss.y - boss.height / 2 - 24);
         g2d.setColor(new Color(0, 0, 0, 170));
         g2d.fillRoundRect(left - 3, top - 3, width + 6, 18, 10, 10);
         g2d.setColor(new Color(230, 40, 30));
         g2d.fillRoundRect(left, top, width * boss.health / boss.type.health, 12, 8, 8);
+
+        g2d.setFont(new Font(Font.MONOSPACED, Font.BOLD, 28));
+        String name = "THE SALMON";
+        int nameLeft = (int) boss.x - g2d.getFontMetrics().stringWidth(name) / 2;
+        g2d.setColor(new Color(30, 15, 10)); // dark copies around the white one make an outline
+        for (int dx = -2; dx <= 2; dx += 2) {
+            for (int dy = -2; dy <= 2; dy += 2) { g2d.drawString(name, nameLeft + dx, top - 14 + dy); }
+        }
+        g2d.setColor(Color.WHITE);
+        g2d.drawString(name, nameLeft, top - 14);
     }
 
     /** Loads an image from the resources folder on the classpath, so it works from any folder or a .jar. */
