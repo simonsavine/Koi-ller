@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/media/gameplay.gif" alt="The koi fights the Salmon boss and his swordfish bullets" width="720">
-</p>
-
 <h1 align="center">Koi-ller</h1>
 
 <p align="center">
