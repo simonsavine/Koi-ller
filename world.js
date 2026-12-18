@@ -1,12 +1,13 @@
 // The rules of the game, with no drawing in here. Positions are in game pixels: (0, 0) is the top-left corner
-// and y grows downwards. All the tuning numbers match the Java enums EnemyType and BulletType.
+// and y grows downwards. The tuning numbers match the Java enums EnemyType and BulletType,
+// except the bullets' speed: they fly faster here, because they felt slow on a phone.
 
 export const BULLETS = {
   // image, on-screen height, side of the square that counts as a hit, px per second, hearts taken, spins
-  koi:        { image: 'PlayerBullet',     height: 46, hitSize: 32, speed: 900, damage: 1, spins: false },
-  lionfish:   { image: 'LionfishBullet',   height: 46, hitSize: 22, speed: 340, damage: 1, spins: false },
-  pufferfish: { image: 'PufferfishBullet', height: 50, hitSize: 22, speed: 310, damage: 1, spins: true },
-  swordfish:  { image: 'SwordfishBullet',  height: 54, hitSize: 36, speed: 330, damage: 2, spins: false },
+  koi:        { image: 'PlayerBullet',     height: 46, hitSize: 32, speed: 1400, damage: 1, spins: false },
+  lionfish:   { image: 'LionfishBullet',   height: 46, hitSize: 22, speed: 440, damage: 1, spins: false },
+  pufferfish: { image: 'PufferfishBullet', height: 50, hitSize: 22, speed: 400, damage: 1, spins: true },
+  swordfish:  { image: 'SwordfishBullet',  height: 54, hitSize: 36, speed: 430, damage: 2, spins: false },
 };
 
 export const ENEMIES = {
@@ -35,6 +36,8 @@ const random = (low, high) => low + Math.random() * (high - low);
 const touching = (a, sizeA, b, sizeB) =>
   Math.abs(a.x - b.x) < (sizeA + sizeB) / 2 && Math.abs(a.y - b.y) < (sizeA + sizeB) / 2;
 const isDead = e => e.health <= 0;
+/** Seconds an explosion lasts. */
+export const explosionTime = type => type === ENEMIES.salmon ? 1.6 : 0.7;
 export const hasSpawned = e => e.age >= e.type.spawnTime;
 
 export class World {
@@ -49,6 +52,7 @@ export class World {
   safeFor = 0; // seconds of safety left after the last hit
   enemies = []; bullets = []; enemyBullets = []; toSpawn = [];
   spawnCooldown = 0;
+  explosions = []; // where cops just died; only for show
 
   constructor(width, height, firstWave = 1) {
     this.width = width;
@@ -70,6 +74,8 @@ export class World {
   /** Moves the whole game forward by dt seconds. */
   update(dt) {
     if (this.isOver) return;
+    for (const boom of this.explosions) boom.age += dt; // even while the Salmon enters
+    this.explosions = this.explosions.filter(boom => boom.age < explosionTime(boom.type));
     if (this.bossEntering) { this.enemies[0].age += dt; return; } // everything else stands still
 
     this.movePlayer(dt);
@@ -81,7 +87,10 @@ export class World {
       const hit = this.enemies.find(e => !isDead(e) && hasSpawned(e) && touching(b, b.type.hitSize, e, e.type.height));
       if (!hit) continue;
       hit.health -= b.type.damage;
-      if (isDead(hit)) this.score += hit.type.score;
+      if (isDead(hit)) {
+        this.score += hit.type.score;
+        this.explosions.push({ type: hit.type, x: hit.x, y: hit.y, facing: hit.facing, age: 0 });
+      }
       b.used = true;
     }
 

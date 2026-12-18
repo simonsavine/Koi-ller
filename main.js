@@ -1,4 +1,4 @@
-import { World, ENEMIES, BULLETS, PLAYER_HEIGHT, MAX_HEALTH, hasSpawned, addRun } from './world.js';
+import { World, ENEMIES, BULLETS, PLAYER_HEIGHT, MAX_HEALTH, hasSpawned, explosionTime, addRun } from './world.js';
 import { music } from './music.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +18,7 @@ const thumbs = { move: null, fire: null, centre: { x: 0, y: 0 } };
 const keys = new Set();
 
 // Private browsing can refuse storage; the game then just forgets the scores
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); // a phone setting for people who get motion sick
 const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not saved */ } };
 let top10 = load('topRuns', []);
@@ -143,6 +144,11 @@ function draw() {
   g.scale(view.scale, view.scale);
 
   const live = screen === 'playing' || screen === 'paused';
+  const bigBoom = live && world.explosions.find(boom => boom.type === ENEMIES.salmon);
+  if (bigBoom && !calm.matches) { // the Salmon's death shakes the screen
+    const shake = 16 * (1 - bigBoom.age / explosionTime(bigBoom.type));
+    g.translate(Math.sin(bigBoom.age * 71) * shake, Math.sin(bigBoom.age * 57) * shake);
+  }
   if (!world) {
     sprite(images.PlayerUp, view.worldWidth / 2, view.worldHeight - PLAYER_HEIGHT / 2, PLAYER_HEIGHT);
   } else {
@@ -153,6 +159,7 @@ function draw() {
     if (live) { // once the run is over, the cops and bullets leave
       const here = world.enemies.filter(hasSpawned);
       here.forEach(drawEnemy);
+      world.explosions.forEach(drawExplosion);
       here.filter(e => e.type === ENEMIES.salmon).forEach(drawHealthBar);
       world.enemyBullets.forEach(drawBullet);
       for (const e of world.enemies) if (!hasSpawned(e)) drawEntrance(e);
@@ -175,6 +182,76 @@ function drawBullet(b) {
   g.rotate(b.type.spins ? b.age * 9 : Math.atan2(b.vy, b.vx)); // the art points right
   if (b.vx < 0 && !b.type.spins) g.scale(1, -1); // flying left: flip it, or it would be upside down
   sprite(images[b.type.image], 0, 0, b.type.height);
+  g.restore();
+}
+
+/** A dying cop: one blast. The dying Salmon: a big one with four smaller ones going off around it. */
+function drawExplosion(boom) {
+  const { type, x, y, age } = boom;
+  const progress = age / explosionTime(type); // 0 = just died, 1 = gone
+  g.save();
+  g.globalAlpha = Math.max(0, 1 - progress * 4); // the cop swells and vanishes in the flash
+  g.translate(x, y);
+  g.scale(1 + progress, 1 + progress);
+  sprite(images[type.sprites + boom.facing], 0, 0, type.height);
+  g.restore();
+
+  if (type === ENEMIES.salmon) {
+    blast(x, y, type.height * 1.5, progress);
+    for (let i = 0; i < 4; i++) {
+      const angle = i * 2.4, late = (age - 0.2 - i * 0.18) / 0.7;
+      if (late > 0 && late < 1) blast(x + Math.cos(angle) * 150, y + Math.sin(angle) * 150, 220, late);
+    }
+  } else {
+    blast(x, y, type.height, progress);
+  }
+
+  g.save();
+  g.globalAlpha = Math.min(1, 2 - progress * 2);
+  g.font = `bold ${type === ENEMIES.salmon ? 72 : 40}px Menlo, monospace`;
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  g.lineWidth = 8;
+  g.strokeStyle = 'rgb(30 15 10)';
+  const top = y - 40 - progress * 90;
+  g.strokeText(`+${type.score}`, x, top);
+  g.fillStyle = 'yellow';
+  g.fillText(`+${type.score}`, x, top);
+  g.restore();
+}
+
+/** One underwater explosion: a flash, a shock ring, sparks flying out and bubbles rising. progress goes from 0 to 1. */
+function blast(x, y, size, progress) {
+  const out = 1 - (1 - progress) ** 3; // fast at first, then slowing down, as if pushing through water
+  g.save();
+  g.translate(x, y);
+
+  const radius = size * (0.15 + 0.45 * out);
+  const fire = g.createRadialGradient(0, 0, 0, 0, 0, radius);
+  fire.addColorStop(0, 'white');
+  fire.addColorStop(0.35, 'rgb(255 225 90)');
+  fire.addColorStop(0.85, 'rgb(255 120 20)');
+  fire.addColorStop(1, 'rgb(255 120 20 / 0)');
+  g.globalAlpha = Math.max(0, Math.min(1, 2.6 - progress * 4.5)); // bright, then gone quickly: half-faded orange looks muddy on blue
+  g.fillStyle = fire;
+  g.beginPath(); g.arc(0, 0, radius, 0, 2 * Math.PI); g.fill();
+
+  g.globalAlpha = Math.min(1, 2 - progress * 2);
+  g.strokeStyle = 'white';
+  g.lineWidth = 1 + 14 * (1 - progress);
+  g.beginPath(); g.arc(0, 0, size * (0.1 + 0.7 * out), 0, 2 * Math.PI); g.stroke();
+
+  for (let i = 0; i < 22; i++) {
+    const angle = i * 2.4, reach = size * (0.45 + i % 5 * 0.12) * out; // 2.4 radians apart looks random
+    g.fillStyle = ['rgb(240 90 20)', 'rgb(255 210 60)', 'white'][i % 3];
+    g.beginPath(); g.arc(Math.cos(angle) * reach, Math.sin(angle) * reach, (8 + i % 4 * 4) * (1 - progress), 0, 2 * Math.PI); g.fill();
+  }
+
+  g.lineWidth = 2;
+  for (let i = 0; i < 10; i++) {
+    const side = Math.sin(i * 2.4) * size * 0.4;
+    g.beginPath(); g.arc(side, size * (0.2 - (0.5 + i % 3 * 0.2) * progress), 4 + i % 4 * 3, 0, 2 * Math.PI); g.stroke();
+  }
   g.restore();
 }
 
@@ -381,6 +458,10 @@ ready.then(() => {
   requestAnimationFrame(frame);
 }, () => { $('loading').textContent = 'The pictures did not load. Check your connection and reload the page.'; });
 
+// When a new version has arrived, start it right away, but never in the middle of a run
+if (navigator.serviceWorker?.controller) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (screen === 'title') location.reload(); });
+}
 // Keeps a copy of the game on the phone, so it also works with no internet
 navigator.serviceWorker?.register('sw.js').catch(error => console.warn('No offline copy:', error));
 window.koiller = { get world() { return world; }, get screen() { return screen; }, get view() { return view; }, music }; // for the tests

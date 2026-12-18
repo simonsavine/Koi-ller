@@ -1,6 +1,6 @@
 // Keeps a copy of every file on the phone, so the game works with no internet.
 // Change the number whenever a file changes: phones then download the new version and play it from the next start.
-const CACHE = 'koiller-1';
+const CACHE = 'koiller-2';
 const FILES = [
   './', 'style.css', 'main.js', 'world.js', 'music.js', 'manifest.webmanifest',
   'assets/Background.webp',
