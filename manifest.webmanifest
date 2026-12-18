@@ -1,0 +1,13 @@
+{
+  "name": "Koi-ller",
+  "short_name": "Koi-ller",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#00c8f0",
+  "theme_color": "#00c8f0",
+  "icons": [
+    { "src": "assets/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,55 @@
+* { box-sizing: border-box; margin: 0; }
+html, body {
+  height: 100%; overflow: hidden; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+body {
+  background: #00c8f0 url(assets/Background.webp) center / cover;
+  color: white; font: bold 16px Menlo, Consolas, monospace;
+}
+button { font: inherit; color: inherit; background: none; border: 0; min-height: 44px; padding: 0 12px; touch-action: manipulation; cursor: pointer; }
+button:focus-visible { outline: 3px solid yellow; outline-offset: 2px; }
+img { display: block; }
+h2 { font-size: 36px; }
+h3 { font-size: 18px; color: yellow; text-align: center; margin-bottom: 6px; }
+
+#game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.box { background: rgb(0 0 0 / .62); border-radius: 10px; }
+.row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.koi { background: #c94508; border: 3px solid #1e0f0a; border-radius: 14px; font-size: 22px; min-width: 200px; min-height: 52px; }
+.koi:active { background: #a83804; }
+
+/* One screen at a time: the body's data-screen says which */
+.screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+[data-screen=loading] #loading, [data-screen=title] #title, [data-screen=paused] #paused, [data-screen=over] #over { display: flex; }
+
+#title { justify-content: flex-start; padding-top: 18px; }
+#title img { width: min(420px, 70vw); height: auto; }
+#title .row { padding: 0 16px; }
+#best:empty { display: none; }
+#keys { padding: 10px 16px; }
+@media (pointer: coarse) { #keys { display: none; } }
+
+/* The padding keeps the numbers clear of the notch; main.js reads it to place the play area */
+#hud {
+  position: fixed; inset: 0 0 auto; display: flex; visibility: hidden; justify-content: space-between; align-items: flex-start; pointer-events: none;
+  padding: 10px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+}
+[data-screen=playing] #hud, [data-screen=paused] #hud { visibility: visible; }
+#status { padding: 8px; font-size: 14px; white-space: pre; }
+#hearts { display: flex; gap: 4px; height: 26px; margin-bottom: 4px; }
+#hearts img { width: 26px; height: 26px; }
+#pause { pointer-events: auto; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; }
+
+#paused { background: rgb(0 0 0 / .6); }
+
+#over { flex-direction: row; gap: 32px; }
+#over .box { padding: 18px 20px; text-align: center; }
+#result { margin: 10px 0 14px; white-space: pre; }
+#over .box:last-child { width: 270px; font-size: 14px; padding: 12px; }
+#runs { list-style: none; padding: 0; }
+#runs li { display: grid; grid-template-columns: 30px 1fr 84px; text-align: right; padding: 3px 8px; border-radius: 6px; }
+#runs .mine { background: #c94508; }
+
+#turn { display: none; position: fixed; inset: 0; padding: 24px; background: #063b48; align-content: center; text-align: center; line-height: 1.6; }
+@media (orientation: portrait) and (pointer: coarse) { #turn { display: grid; } }

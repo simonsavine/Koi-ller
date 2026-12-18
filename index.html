@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Koi-ller</title>
+<meta name="description" content="A top-down shooter where you play a koi fish fighting off cops.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00c8f0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Koi-ller">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body data-screen="loading">
+<canvas id="game"></canvas>
+<p id="loading" class="screen">LOADING</p>
+
+<main id="title" class="screen">
+  <h1><img src="assets/Title.webp" alt="Koi-ller"></h1>
+  <button id="play" class="koi">PLAY</button>
+  <div class="box row"><span id="best"></span><button class="mute"></button></div>
+  <p id="keys" class="box">Arrows or WASD to swim, Space to shoot, Esc to pause</p>
+</main>
+
+<div id="hud">
+  <div id="status" class="box" role="img"><div id="hearts"></div><div id="numbers"></div></div>
+  <button id="pause" class="box" aria-label="Pause"><svg viewBox="0 0 20 20" width="22" aria-hidden="true"><path d="M4 3h4v14H4zM12 3h4v14h-4z" fill="currentColor"/></svg></button>
+</div>
+
+<div id="paused" class="screen">
+  <h2>PAUSED</h2>
+  <button id="resume" class="koi">RESUME</button>
+  <div class="row"><button class="mute"></button><button id="end">END RUN</button></div>
+</div>
+
+<div id="over" class="screen">
+  <div class="box">
+    <h2>GAME OVER</h2>
+    <p id="result"></p>
+    <button id="again" class="koi">PLAY AGAIN</button>
+  </div>
+  <div class="box"><h3>TOP 10</h3><p id="no-runs">no runs yet</p><ol id="runs"></ol></div>
+</div>
+
+<p id="turn">Turn your phone sideways to play.<br>If nothing happens, switch off the rotation lock.</p>
+</body>
+</html>
