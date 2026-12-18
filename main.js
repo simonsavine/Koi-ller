@@ -5,9 +5,11 @@ const $ = id => document.getElementById(id);
 const canvas = $('game');
 const g = canvas.getContext('2d');
 
-// The Mac version's screen is 1512 x 982. The play area here has the phone's shape but the same area,
-// so the waves are as crowded as on the Mac.
-const PLAY_AREA = 1512 * 982;
+// The Mac version's screen is 1512 x 982. The play area here has the window's shape but the same area,
+// so the waves are as crowded as on the Mac. A phone is zoomed out: 1.4 times wider and higher,
+// because at the Mac's size the fish and the cops filled too much of the small screen.
+const ZOOM_OUT = matchMedia('(pointer: coarse)').matches ? 1.4 : 1;
+const PLAY_AREA = 1512 * 982 * ZOOM_OUT ** 2;
 const STICK = 56; // radius in screen px
 
 let screen = 'title'; // title, playing, paused or over
