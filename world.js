@@ -1,6 +1,7 @@
 // The rules of the game, with no drawing in here. Positions are in game pixels: (0, 0) is the top-left corner
 // and y grows downwards. The tuning numbers match the Java enums EnemyType and BulletType,
-// except the bullets' speed: they fly faster here, because they felt slow on a phone.
+// except the bullets' speed (they fly faster here, because they felt slow on a phone) and the cops' spawnTime
+// (here they arrive as tadpoles, which need longer to swim out than the Mac's whirlpool took).
 
 export const BULLETS = {
   // image, on-screen height, side of the square that counts as a hit, px per second, hearts taken, spins
@@ -12,14 +13,16 @@ export const BULLETS = {
 
 export const ENEMIES = {
   // fireDelay: seconds between shots. spread: degrees between bullets fired together.
-  // spawnTime: seconds the entrance lasts; harmless and unhittable until then.
-  pistol:  { sprites: 'Pistol',  height: 250, health: 3,  speed: 100, fireDelay: 4, shots: 1, spread: 0,  bullet: BULLETS.lionfish,   score: 100, spawnTime: 1 },
-  shotgun: { sprites: 'Shotgun', height: 250, health: 4,  speed: 80,  fireDelay: 5, shots: 3, spread: 16, bullet: BULLETS.pufferfish, score: 100, spawnTime: 1 },
+  // spawnTime: seconds the entrance lasts; harmless until then. A cop spends it as a tadpole, which can be shot.
+  pistol:  { sprites: 'Pistol',  height: 250, health: 3,  speed: 100, fireDelay: 4, shots: 1, spread: 0,  bullet: BULLETS.lionfish,   score: 100, spawnTime: 1.6 },
+  shotgun: { sprites: 'Shotgun', height: 250, health: 4,  speed: 80,  fireDelay: 5, shots: 3, spread: 16, bullet: BULLETS.pufferfish, score: 100, spawnTime: 1.6 },
   salmon:  { sprites: 'Boss',    height: 360, health: 25, speed: 70,  fireDelay: 3, shots: 2, spread: 7,  bullet: BULLETS.swordfish,  score: 500, spawnTime: 2.4 },
 };
 
 export const PLAYER_HEIGHT = 250;
 export const MAX_HEALTH = 5;
+export const TADPOLE_SCORE = 25; // less than a grown cop, so waiting pays more but is riskier
+const TADPOLE_HIT_SIZE = 100; // bigger than it looks, because it is small and quick
 const MAX_SPEED = 400;
 const ACCELERATION = 2500;
 const FRICTION = 0.88; // velocity kept per 1/60 s when the stick is released
@@ -39,6 +42,15 @@ const isDead = e => e.health <= 0;
 /** Seconds an explosion lasts. */
 export const explosionTime = type => type === ENEMIES.salmon ? 1.6 : 0.7;
 export const hasSpawned = e => e.age >= e.type.spawnTime;
+export const isTadpole = e => e.path !== undefined && !hasSpawned(e);
+
+/** Where a tadpole is on its curved way from the coral to open water. progress goes from 0 to 1. */
+export function onPath({ from, to }, progress) {
+  const t = progress * progress * (3 - 2 * progress); // starts and ends gently
+  const bendX = (from.x + to.x) / 2, bendY = (from.y + to.y) / 2 - 170;
+  const mix = (a, b, c) => (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c;
+  return { x: mix(from.x, bendX, to.x), y: mix(from.y, bendY, to.y) };
+}
 
 export class World {
   // What the thumbs are doing. The stick is -1...1 on each axis and at most 1 long.
@@ -54,7 +66,9 @@ export class World {
   spawnCooldown = 0;
   explosions = []; // where cops just died; only for show
 
-  constructor(width, height, firstWave = 1) {
+  /** corals: the points the tadpoles swim out of. The page knows where the background shows them. */
+  constructor(width, height, firstWave = 1, corals = [{ x: 0, y: height * 0.8 }, { x: width, y: height * 0.6 }]) {
+    this.corals = corals;
     this.width = width;
     this.height = height;
     this.wave = firstWave;
@@ -84,12 +98,14 @@ export class World {
     for (const e of this.enemies) this.moveEnemy(e, dt);
 
     for (const b of this.bullets) {
-      const hit = this.enemies.find(e => !isDead(e) && hasSpawned(e) && touching(b, b.type.hitSize, e, e.type.height));
+      const hit = this.enemies.find(e => !isDead(e) && touching(b, b.type.hitSize, e, isTadpole(e) ? TADPOLE_HIT_SIZE : e.type.height));
       if (!hit) continue;
-      hit.health -= b.type.damage;
+      const tadpole = isTadpole(hit);
+      hit.health = tadpole ? 0 : hit.health - b.type.damage; // one shot stops a tadpole, so that cop never grows up
       if (isDead(hit)) {
-        this.score += hit.type.score;
-        this.explosions.push({ type: hit.type, x: hit.x, y: hit.y, facing: hit.facing, age: 0 });
+        const score = tadpole ? TADPOLE_SCORE : hit.type.score;
+        this.score += score;
+        this.explosions.push({ type: hit.type, x: hit.x, y: hit.y, facing: hit.facing, age: 0, tadpole, score });
       }
       b.used = true;
     }
@@ -147,7 +163,7 @@ export class World {
 
   moveEnemy(e, dt) {
     e.age += dt;
-    if (!hasSpawned(e)) return;
+    if (!hasSpawned(e)) { if (e.path) Object.assign(e, onPath(e.path, e.age / e.type.spawnTime)); return; }
 
     // Straight towards the fish
     const dx = this.x - e.x, dy = this.y - e.y, distance = Math.hypot(dx, dy);
@@ -183,24 +199,34 @@ export class World {
     for (let i = 0; i < cops; i++) this.toSpawn.push(Math.random() < 0.5 ? ENEMIES.pistol : ENEMIES.shotgun);
   }
 
-  /** Every SPAWN_GAP seconds, the next enemy of the wave appears at a random spot away from the fish. */
+  /** Every SPAWN_GAP seconds, the next enemy of the wave sets off for a random spot away from the fish. */
   spawnNext(dt) {
     this.spawnCooldown -= dt;
     if (!this.toSpawn.length || this.spawnCooldown > 0) return;
     const type = this.toSpawn.shift();
     this.spawnCooldown = SPAWN_GAP;
 
-    // Keeps the whole sprite on the screen, and the Salmon clear of the black film bars
-    const margin = type.height * (type === ENEMIES.salmon ? 0.85 : 0.5);
+    // Keeps the Salmon clear of the black film bars, and the cops in open water, where no thumb hides them
+    const salmon = type === ENEMIES.salmon;
+    const edgeX = salmon ? type.height * 0.85 : this.width * 0.2, edgeY = type.height * (salmon ? 0.85 : 0.5);
     let x, y;
     for (let tries = 0; tries < 50; tries++) { // on a crowded screen, give up looking after 50 spots
-      x = random(margin, this.width - margin);
-      y = random(margin, this.height - margin);
+      x = random(edgeX, this.width - edgeX);
+      y = random(edgeY, salmon ? this.height - edgeY : this.height * 0.75);
       if (Math.hypot(x - this.x, y - this.y) >= this.width / 4
-        && this.enemies.every(e => Math.hypot(x - e.x, y - e.y) >= e.type.height)) break;
+        && this.enemies.map(e => isTadpole(e) ? e.path.to : e).every(e => Math.hypot(x - e.x, y - e.y) >= 250)) break;
+    }
+    const enemy = { type, x, y, health: type.health, age: 0, facing: 'Down' };
+    if (!salmon) { // out of the nearest coral
+      const far = coral => Math.hypot(coral.x - x, coral.y - y);
+      const from = this.corals.reduce((best, coral) => far(coral) < far(best) ? coral : best);
+      enemy.path = { from, to: { x, y } };
+      enemy.x = from.x;
+      enemy.y = from.y;
     }
     // At least a second of warning, then random so the cops don't all fire together
-    this.enemies.push({ type, x, y, health: type.health, age: 0, facing: 'Down', fireCooldown: random(1, 1 + type.fireDelay) });
+    enemy.fireCooldown = random(1, 1 + type.fireDelay);
+    this.enemies.push(enemy);
   }
 }
 

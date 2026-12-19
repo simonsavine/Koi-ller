@@ -1,4 +1,4 @@
-import { World, ENEMIES, BULLETS, PLAYER_HEIGHT, MAX_HEALTH, hasSpawned, explosionTime, addRun } from './world.js';
+import { World, ENEMIES, BULLETS, PLAYER_HEIGHT, MAX_HEALTH, hasSpawned, isTadpole, onPath, explosionTime, addRun } from './world.js';
 import { music } from './music.js';
 
 const $ = id => document.getElementById(id);
@@ -11,6 +11,16 @@ const g = canvas.getContext('2d');
 const ZOOM_OUT = matchMedia('(pointer: coarse)').matches ? 1.4 : 1;
 const PLAY_AREA = 1512 * 982 * ZOOM_OUT ** 2;
 const STICK = 56; // radius in screen px
+
+// The corals in Background.webp, in its own pixels: where tadpoles come out, and the box around each [x, y, width, height]
+const BACKGROUND = { width: 1536, height: 1024 };
+const CORALS = [
+  { x: 233, y: 809, box: [153, 706, 163, 195] }, // orange, left
+  { x: 77, y: 788, box: [0, 686, 173, 235] },    // pink tubes, left
+  { x: 1444, y: 481, box: [1379, 322, 126, 234] }, // purple, on the ledge
+  { x: 1298, y: 840, box: [1198, 757, 199, 154] }, // yellow, right
+  { x: 1444, y: 747, box: [1359, 645, 177, 184] }, // red, right
+];
 
 let screen = 'title'; // title, playing, paused or over
 let world = null;
@@ -29,7 +39,7 @@ let muted = load('muted', false);
 // ---- Images
 
 const images = {};
-const names = [...Object.values(BULLETS).map(b => b.image), 'SpawnPortal'];
+const names = [...Object.values(BULLETS).map(b => b.image), 'Coral'];
 for (const who of ['Player', ...Object.values(ENEMIES).map(e => e.sprites)]) {
   for (const facing of ['Down', 'Up', 'Left', 'Right']) names.push(who + facing);
 }
@@ -116,6 +126,13 @@ function layout() {
   const scale = Math.min(playWidth / worldWidth, height / worldHeight);
   view = { width, height, inset, dpr, scale, worldWidth, worldHeight,
     left: (width - worldWidth * scale) / 2, top: (height - worldHeight * scale) / 2 };
+  // The stylesheet's "center / cover", worked out again here to know where the corals are on the screen
+  const cover = Math.max(width / BACKGROUND.width, height / BACKGROUND.height);
+  view.background = { scale: cover, left: (width - BACKGROUND.width * cover) / 2, top: (height - BACKGROUND.height * cover) / 2 };
+  if (world) {
+    world.corals = CORALS.map(({ x, y }) => ({
+      x: (view.background.left + x * cover - view.left) / scale, y: (view.background.top + y * cover - view.top) / scale }));
+  }
   if (height > width && matchMedia('(pointer: coarse)').matches) pause(); // the "turn your phone" page covers the game
 }
 
@@ -141,6 +158,7 @@ function frame(now) {
 function draw() {
   g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
   g.clearRect(0, 0, view.width, view.height);
+  if (world && (screen === 'playing' || screen === 'paused')) drawShakingCorals();
   g.save();
   g.translate(view.left, view.top);
   g.scale(view.scale, view.scale);
@@ -160,11 +178,11 @@ function draw() {
     if (!hidden) sprite(images['Player' + world.facing], world.x, world.y, PLAYER_HEIGHT);
     if (live) { // once the run is over, the cops and bullets leave
       const here = world.enemies.filter(hasSpawned);
-      here.forEach(drawEnemy);
+      here.forEach(drawEnemyArriving);
       world.explosions.forEach(drawExplosion);
       here.filter(e => e.type === ENEMIES.salmon).forEach(drawHealthBar);
       world.enemyBullets.forEach(drawBullet);
-      for (const e of world.enemies) if (!hasSpawned(e)) drawEntrance(e);
+      for (const e of world.enemies) if (!hasSpawned(e)) { if (isTadpole(e)) drawTadpole(e); else drawBossEntrance(e, e.age / e.type.spawnTime); }
     }
   }
   g.restore();
@@ -187,10 +205,15 @@ function drawBullet(b) {
   g.restore();
 }
 
-/** A dying cop: one blast. The dying Salmon: a big one with four smaller ones going off around it. */
+/** A dying tadpole: a pop of bubbles. A dying cop: one blast. The dying Salmon: a big one with four smaller ones going off around it. */
 function drawExplosion(boom) {
   const { type, x, y, age } = boom;
   const progress = age / explosionTime(type); // 0 = just died, 1 = gone
+  if (boom.tadpole) {
+    drawBubbleRing(x, y, progress, 110);
+    drawPoints(boom, progress);
+    return;
+  }
   g.save();
   g.globalAlpha = Math.max(0, 1 - progress * 4); // the cop swells and vanishes in the flash
   g.translate(x, y);
@@ -207,7 +230,10 @@ function drawExplosion(boom) {
   } else {
     blast(x, y, type.height, progress);
   }
+  drawPoints(boom, progress);
+}
 
+function drawPoints({ type, score, x, y }, progress) {
   g.save();
   g.globalAlpha = Math.min(1, 2 - progress * 2);
   g.font = `bold ${type === ENEMIES.salmon ? 72 : 40}px Menlo, monospace`;
@@ -216,9 +242,9 @@ function drawExplosion(boom) {
   g.lineWidth = 8;
   g.strokeStyle = 'rgb(30 15 10)';
   const top = y - 40 - progress * 90;
-  g.strokeText(`+${type.score}`, x, top);
+  g.strokeText(`+${score}`, x, top);
   g.fillStyle = 'yellow';
-  g.fillText(`+${type.score}`, x, top);
+  g.fillText(`+${score}`, x, top);
   g.restore();
 }
 
@@ -286,36 +312,135 @@ function drawGrowing(e, scale, opacity) {
   g.restore();
 }
 
-function drawEntrance(e) {
-  const progress = e.age / e.type.spawnTime; // 0 = just started, 1 = fully here
-  if (e.type === ENEMIES.salmon) drawBossEntrance(e, progress); else drawCopEntrance(e, progress);
+/** A tadpole in a police cap leaves the coral in a cloud of bubbles and grows on its way. */
+function drawTadpole(e) {
+  const progress = e.age / e.type.spawnTime; // 0 = just started, 1 = a cop
+  const { from } = e.path;
+  if (progress < 0.6) {
+    g.save();
+    g.globalAlpha = 1 - progress / 0.6;
+    g.strokeStyle = 'white';
+    g.lineWidth = 4;
+    for (let i = 0; i < 10; i++) {
+      g.beginPath();
+      g.arc(from.x + Math.sin(i * 2.4) * 100, from.y - progress * (200 + i % 4 * 90) + Math.cos(i * 2.4) * 35, 6 + i % 4 * 5, 0, 2 * Math.PI);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  const before = onPath(e.path, Math.max(0, progress - 0.01)), after = onPath(e.path, Math.min(1, progress + 0.01));
+  const angle = Math.atan2(after.y - before.y, after.x - before.x);
+  const stage = Math.floor(ramp(progress, 0.25, 1) * 3.99); // grows in four jumps
+  g.save();
+  g.translate(e.x, e.y);
+  g.rotate(angle);
+  const size = 3.4 + stage * 1.3 + Math.sin(progress * 40) * 0.25;
+  g.scale(size, Math.cos(angle) < 0 ? -size : size); // swimming left: flip it, or it would be upside down
+  g.lineCap = g.lineJoin = 'round';
+  drawTadpoleBody(e.type === ENEMIES.pistol, e.age);
+  g.restore();
 }
 
-/** A whirlpool opens, the cop grows out of its centre, and the whirlpool closes. */
-function drawCopEntrance(e, progress) {
-  const open = Math.max(0, Math.sin(Math.PI * Math.min(1, progress * 1.05))); // 0 -> 1 -> 0
-  g.save();
-  g.globalAlpha = Math.min(1, open * 1.6);
-  g.translate(e.x, e.y);
-  g.rotate(progress * 9);
-  sprite(images.SpawnPortal, 0, 0, e.type.height * 1.25 * open);
+/** The pistol cop's tadpole: round and dark, big cap, gold aviators, bubblegum. The shotgun cop's: pale and spotted, small cap, forked tail, side fin, donut. */
+function drawTadpoleBody(pistol, time) {
+  const dark = 'rgb(16 27 51)', body = pistol ? 'rgb(63 106 166)' : 'rgb(143 180 220)', fin = 'rgb(95 143 196)';
+  const outline = (color, width) => { g.strokeStyle = color; g.lineWidth = width; g.stroke(); };
+  const oval = (x, y, rx, ry, color, line) => {
+    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 2 * Math.PI); g.fillStyle = color; g.fill();
+    if (line) outline(dark, line);
+  };
+  const tail = i => [-5 - i * 2.4, Math.sin(time * (pistol ? 22 : 17) - i * 0.8) * i * 0.55];
+
+  if (!pistol) {
+    const [x, y] = tail(8);
+    for (const side of [-1, 1]) { // the fork
+      g.beginPath();
+      g.moveTo(x + 2, y); g.quadraticCurveTo(x - 3, y + side * 2, x - 7, y + side * 7); g.quadraticCurveTo(x - 6, y + side * 2, x - 3, y);
+      g.closePath(); g.fillStyle = fin; g.fill(); outline(dark, 1.3);
+    }
+  }
+  for (const [color, width] of [[dark, 6], [body, 3]]) { // tail: outline, then inside
+    g.beginPath();
+    g.moveTo(-5, 0);
+    for (let i = 1; i <= 8; i++) g.lineTo(...tail(i));
+    outline(color, width);
+  }
+  oval(0, 0, pistol ? 10 : 9, pistol ? 8 : 7, body, 1.8);
+  oval(1, pistol ? 4 : 3.2, 5.5, pistol ? 2.8 : 2.6, pistol ? 'rgb(169 200 232)' : 'rgb(230 239 248)'); // belly
+
+  if (pistol) {
+    const gum = 2.6 + Math.max(0, Math.sin(time * 4)) * 3;
+    oval(9 + gum * 0.8, 3.4, gum, gum, 'rgb(255 159 192)', 1);
+    oval(8.6 + gum * 0.8, 3.4 - gum * 0.4, gum * 0.28, gum * 0.2, 'white');
+    for (const [x, rx, ry] of [[6, 3.3, 2.5], [-0.3, 2.6, 2.3]]) { oval(x, -1.6, rx, ry, 'rgb(20 36 44)'); outline('rgb(255 194 60)', 1.1); }
+    g.beginPath(); g.moveTo(-3, -2); g.lineTo(-8, -3); g.stroke();
+    oval(5, -2.5, 0.9, 0.5, 'rgb(159 208 224)');
+  } else {
+    for (const [x, y, r] of [[-5.5, -2, 1.7], [-2.2, 0.8, 1.4], [-0.6, -2.6, 1.2]]) oval(x, y, r, r * 0.8, 'rgb(62 102 160)'); // few and big, to show on a phone
+    g.save();
+    g.translate(-2, 2.5);
+    g.rotate(0.5 + Math.sin(time * 11) * 0.25);
+    g.beginPath();
+    g.moveTo(0, 0); g.quadraticCurveTo(-2, 6, -7, 6.5); g.quadraticCurveTo(-5, 2, -3, -0.5);
+    g.closePath(); g.fillStyle = fin; g.fill(); outline(dark, 1.2);
+    g.restore();
+    oval(4.5, -1.5, 2.7, 2.7, 'white');
+    oval(5.3, -1.5, 1.4, 1.4, 'black');
+    oval(10.5, 2.6, 3.3, 3.3, 'rgb(232 120 140)', 1.1);
+    oval(10.5, 2.6, 1.1, 1.1, 'rgb(122 59 34)');
+  }
+
+  g.save(); // cap, peak and badge
+  g.translate(-0.5, pistol ? -6.5 : -5.6);
+  g.scale(pistol ? 1.35 : 0.85, pistol ? 1.35 : 0.85);
+  g.beginPath();
+  g.moveTo(-5, 0); g.quadraticCurveTo(-7, -7, 0, -7); g.quadraticCurveTo(7, -7, 5, 0);
+  g.closePath(); g.fillStyle = 'rgb(22 38 92)'; g.fill(); outline('rgb(8 15 40)', 1.2);
+  g.beginPath(); g.moveTo(3, -0.5); g.lineTo(9, 0.5); g.stroke();
+  oval(1.5, -3.2, 1.7, 1.7, 'rgb(255 210 60)');
   g.restore();
+}
 
-  const arrive = ramp(progress, 0.35, 0.9);
-  drawGrowing(e, 0.25 + 0.75 * arrive, arrive);
+/** The tadpole's last jump: a ring of bubbles with the cop swelling to full size inside. */
+function drawEnemyArriving(e) {
+  const since = e.age - e.type.spawnTime;
+  if (!e.path || since > 0.5) { drawEnemy(e); return; }
+  const grown = ramp(since, 0, 0.2);
+  drawGrowing(e, 0.6 + 0.4 * grown, 0.4 + 0.6 * grown);
+  drawBubbleRing(e.x, e.y, since / 0.5, 170);
+}
 
+function drawBubbleRing(x, y, progress, size) {
+  const out = 1 - (1 - progress) ** 3;
   g.save();
   g.globalAlpha = 1 - progress;
   g.strokeStyle = 'white';
-  g.lineWidth = 2;
+  g.lineWidth = 3 + 12 * (1 - progress);
+  g.beginPath(); g.arc(x, y, size * (0.2 + 0.8 * out), 0, 2 * Math.PI); g.stroke();
+  g.lineWidth = 4;
   for (let i = 0; i < 14; i++) {
-    const angle = i * 2.4; // 2.4 radians apart never lines up, so it looks random
-    const distance = e.type.height * (0.2 + 0.6 * progress * (1 + i % 3 * 0.25));
-    g.beginPath();
-    g.arc(e.x + Math.cos(angle) * distance, e.y + Math.sin(angle) * distance, (5 + i % 4 * 4) / 2, 0, 2 * Math.PI);
-    g.stroke();
+    g.beginPath(); g.arc(x + Math.cos(i * 2.4) * size * out, y + Math.sin(i * 2.4) * size * out, 6 + i % 3 * 5, 0, 2 * Math.PI); g.stroke();
   }
   g.restore();
+}
+
+/** The corals with a tadpole just leaving them shake. Coral.webp is the background with everything else cut away. */
+function drawShakingCorals() {
+  if (calm.matches) return;
+  for (const e of world.enemies) {
+    if (!isTadpole(e) || e.age > 0.6) continue;
+    const coral = CORALS[world.corals.indexOf(e.path.from)];
+    if (!coral) continue;
+    const { scale, left, top } = view.background;
+    const [x, y, width, height] = coral.box;
+    const shake = Math.sin(e.age * 38) * (1 - e.age / 0.6);
+    g.save();
+    g.translate(left + (x + width / 2) * scale, top + (y + height) * scale); // it bends from its foot
+    g.transform(1, 0, shake * 0.06, 1 + Math.abs(shake) * 0.04, 0, 0);
+    g.drawImage(images.Coral, x, y, width, height, -width / 2 * scale, -height * scale, width * scale, height * scale);
+    g.restore();
+  }
 }
 
 /** Like a western gunfight: the lights go down, a spotlight closes in and the Salmon's name appears. */

@@ -1,6 +1,6 @@
 // Keeps a copy of every file on the phone, so the game works with no internet.
 // Change the number whenever a file changes: phones then download the new version and play it from the next start.
-const CACHE = 'koiller-3';
+const CACHE = 'koiller-5';
 const FILES = [
   './', 'style.css', 'main.js', 'world.js', 'music.js', 'manifest.webmanifest',
   'assets/Background.webp',
@@ -8,6 +8,7 @@ const FILES = [
   'assets/BossLeft.webp',
   'assets/BossRight.webp',
   'assets/BossUp.webp',
+  'assets/Coral.webp',
   'assets/Heart.webp',
   'assets/HeartEmpty.webp',
   'assets/LionfishBullet.webp',
@@ -27,7 +28,6 @@ const FILES = [
   'assets/ShotgunLeft.webp',
   'assets/ShotgunRight.webp',
   'assets/ShotgunUp.webp',
-  'assets/SpawnPortal.webp',
   'assets/SwordfishBullet.webp',
   'assets/Title.webp',
   'assets/icon-180.png',
