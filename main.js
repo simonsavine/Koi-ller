@@ -1,4 +1,4 @@
-import { World, ENEMIES, BULLETS, PLAYER_HEIGHT, MAX_HEALTH, hasSpawned, isTadpole, onPath, explosionTime, addRun } from './world.js';
+import { World, ENEMIES, BULLETS, PLAYER_HEIGHT, MAX_HEALTH, hasSpawned, isTadpole, onPath, GATHERED, SCHOOL, explosionTime, addRun } from './world.js';
 import { music } from './music.js';
 
 const $ = id => document.getElementById(id);
@@ -182,7 +182,7 @@ function draw() {
       world.explosions.forEach(drawExplosion);
       here.filter(e => e.type === ENEMIES.salmon).forEach(drawHealthBar);
       world.enemyBullets.forEach(drawBullet);
-      for (const e of world.enemies) if (!hasSpawned(e)) { if (isTadpole(e)) drawTadpole(e); else drawBossEntrance(e, e.age / e.type.spawnTime); }
+      for (const e of world.enemies) if (!hasSpawned(e)) { if (isTadpole(e)) drawSchool(e); else drawBossEntrance(e, e.age / e.type.spawnTime); }
     }
   }
   g.restore();
@@ -205,12 +205,12 @@ function drawBullet(b) {
   g.restore();
 }
 
-/** A dying tadpole: a pop of bubbles. A dying cop: one blast. The dying Salmon: a big one with four smaller ones going off around it. */
+/** A tadpole that was shot: a pop of bubbles. A dying cop: one blast. The dying Salmon: a big one with four smaller ones going off around it. */
 function drawExplosion(boom) {
   const { type, x, y, age } = boom;
   const progress = age / explosionTime(type); // 0 = just died, 1 = gone
   if (boom.tadpole) {
-    drawBubbleRing(x, y, progress, 110);
+    drawBubbleRing(x, y, progress, 70);
     drawPoints(boom, progress);
     return;
   }
@@ -312,10 +312,10 @@ function drawGrowing(e, scale, opacity) {
   g.restore();
 }
 
-/** A tadpole in a police cap leaves the coral in a cloud of bubbles and grows on its way. */
-function drawTadpole(e) {
+/** A little school darts out of the coral, spins together in open water, and closes in until it bursts into a cop. */
+function drawSchool(e) {
   const progress = e.age / e.type.spawnTime; // 0 = just started, 1 = a cop
-  const { from } = e.path;
+  const { from, to } = e.path;
   if (progress < 0.6) {
     g.save();
     g.globalAlpha = 1 - progress / 0.6;
@@ -329,20 +329,25 @@ function drawTadpole(e) {
     g.restore();
   }
 
-  const before = onPath(e.path, Math.max(0, progress - 0.01)), after = onPath(e.path, Math.min(1, progress + 0.01));
-  const angle = Math.atan2(after.y - before.y, after.x - before.x);
-  const stage = Math.floor(ramp(progress, 0.25, 1) * 3.99); // grows in four jumps
-  g.save();
-  g.translate(e.x, e.y);
-  g.rotate(angle);
-  const size = 3.4 + stage * 1.3 + Math.sin(progress * 40) * 0.25;
-  g.scale(size, Math.cos(angle) < 0 ? -size : size); // swimming left: flip it, or it would be upside down
-  g.lineCap = g.lineJoin = 'round';
-  drawTadpoleBody(e.type === ENEMIES.pistol, e.age);
-  g.restore();
+  const radius = 115 * (1 - 0.75 * ramp(progress, GATHERED, 1)); // the circle tightens
+  for (let i = e.popped; i < SCHOOL; i++) { // the popped ones leave a gap in the circle
+    const go = ramp(progress, i * 0.03, GATHERED - 0.15 + i * 0.03); // they leave one after the other
+    if (go === 0) continue;
+    const turn = i * 2 * Math.PI / SCHOOL + e.age * 8; // its place on the circle
+    const path = { from, to: { x: to.x + Math.cos(turn) * radius, y: to.y + Math.sin(turn) * radius }, bend: 170 - i * 35 };
+    const here = onPath(path, go), behind = onPath(path, Math.max(0, go - 0.01)), ahead = onPath(path, Math.min(1, go + 0.01));
+    const angle = go < 0.9 ? Math.atan2(ahead.y - behind.y, ahead.x - behind.x) : turn + Math.PI / 2;
+    g.save();
+    g.translate(here.x, here.y);
+    g.rotate(angle);
+    g.scale(2.8, Math.cos(angle) < 0 ? -2.8 : 2.8); // swimming left: flip it, or it would be upside down
+    g.lineCap = g.lineJoin = 'round';
+    drawTadpoleBody(e.type === ENEMIES.pistol, e.age + i);
+    g.restore();
+  }
 }
 
-/** The pistol cop's tadpole: round and dark, big cap, gold aviators, bubblegum. The shotgun cop's: pale and spotted, small cap, forked tail, side fin, donut. */
+/** The pistol cop's tadpoles: round and dark, big cap, gold aviators, bubblegum. The shotgun cop's: pale and spotted, small cap, forked tail, side fin, donut. */
 function drawTadpoleBody(pistol, time) {
   const dark = 'rgb(16 27 51)', body = pistol ? 'rgb(63 106 166)' : 'rgb(143 180 220)', fin = 'rgb(95 143 196)';
   const outline = (color, width) => { g.strokeStyle = color; g.lineWidth = width; g.stroke(); };
@@ -402,7 +407,7 @@ function drawTadpoleBody(pistol, time) {
   g.restore();
 }
 
-/** The tadpole's last jump: a ring of bubbles with the cop swelling to full size inside. */
+/** The school bursts: a ring of bubbles with the cop swelling to full size inside. */
 function drawEnemyArriving(e) {
   const since = e.age - e.type.spawnTime;
   if (!e.path || since > 0.5) { drawEnemy(e); return; }
